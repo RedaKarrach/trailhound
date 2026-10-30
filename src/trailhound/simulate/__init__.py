@@ -21,6 +21,7 @@ FORMATS = ("s3", "jsonl", "json", "event-history")
 DEFAULT_START = datetime(2026, 10, 5, tzinfo=UTC)  # a Monday
 # A fleet web server produces roughly this many events per simulated day.
 EVENTS_PER_INSTANCE_DAY = 340
+S3_FLUSH_EVENTS = 150_000
 
 
 @dataclass
@@ -81,9 +82,12 @@ def write_s3(out: Path, chunks: Iterable[list[Event]], seed: int) -> tuple[int, 
     """CloudTrail's S3 delivery layout: one gzipped {"Records": [...]} file per region and hour."""
     rng = random.Random(seed ^ 0x5EED)
     n_events = n_files = 0
-    for chunk in chunks:
+    buffer: list[Event] = []
+
+    def flush() -> None:
+        nonlocal n_events, n_files
         groups: dict[tuple[str, str], list[Event]] = defaultdict(list)
-        for ev in chunk:
+        for ev in buffer:
             groups[(ev["awsRegion"], ev["eventTime"][:13])].append(ev)
         for (region, _hour), evs in sorted(groups.items()):
             evs.sort(key=lambda e: e["eventTime"])
@@ -93,6 +97,14 @@ def write_s3(out: Path, chunks: Iterable[list[Event]], seed: int) -> tuple[int, 
                 json.dump({"Records": evs}, fh, separators=(",", ":"))
             n_events += len(evs)
             n_files += 1
+        buffer.clear()
+
+    # Buffer chunks so large runs produce a few files per region and hour, like real delivery.
+    for chunk in chunks:
+        buffer.extend(chunk)
+        if len(buffer) >= S3_FLUSH_EVENTS:
+            flush()
+    flush()
     return n_events, n_files
 
 
