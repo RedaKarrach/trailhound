@@ -1,0 +1,156 @@
+id: TH-020
+title: Access key created for another IAM user
+severity: high
+description: >
+  CreateAccessKey was called for a user other than the caller. An attacker with
+  iam:CreateAccessKey can mint keys for any user, including admins, and keep them after
+  the original key is revoked.
+attack: [T1098.001]
+references:
+  - https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.persistence.iam-create-admin-user/
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: CreateAccessKey
+    success: 'true'
+    requestParameters.userName|exists: true
+  condition: selection
+where: "json_extract_string(request_parameters, '$.userName') IS DISTINCT FROM ui_user_name"
+false_positives:
+  - Administrators onboarding a new user who needs a key.
+remediation:
+  - Deactivate and delete every key created this way unless its owner asked for it.
+---
+id: TH-021
+title: Console password created or changed for another user
+severity: medium
+description: >
+  CreateLoginProfile/UpdateLoginProfile for a user other than the caller gives that
+  user (and whoever knows the password) console access.
+attack: [T1098.001]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.persistence.iam-create-user-login-profile/
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: [CreateLoginProfile, UpdateLoginProfile]
+    success: 'true'
+  condition: selection
+where: "json_extract_string(request_parameters, '$.userName') IS DISTINCT FROM ui_user_name"
+false_positives:
+  - Onboarding and password resets done by administrators.
+remediation:
+  - Delete the login profile (iam delete-login-profile) for users who should not have console access.
+---
+id: TH-022
+title: IAM user created
+severity: low
+description: >
+  A new IAM user was created. Backdoor users are the most common persistence step after
+  a key leak.
+attack: [T1136.003]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.persistence.iam-create-admin-user/
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: CreateUser
+    success: 'true'
+  condition: selection
+false_positives:
+  - Normal onboarding; low severity on purpose. Correlate with who created the user.
+remediation:
+  - Delete users nobody can vouch for, after removing their keys, login profile and policies.
+---
+id: TH-023
+title: Administrator-level policy granted
+severity: high
+description: >
+  AdministratorAccess, IAMFullAccess or an inline policy allowing "*" on "*" was attached
+  to a user, group or role.
+attack: [T1098.003]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.privilege-escalation.iam-update-user-login-profile/
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html
+detection:
+  managed:
+    eventSource: iam.amazonaws.com
+    eventName: [AttachUserPolicy, AttachRolePolicy, AttachGroupPolicy]
+    requestParameters.policyArn|endswith: [/AdministratorAccess, /IAMFullAccess]
+  inline:
+    eventSource: iam.amazonaws.com
+    eventName: [PutUserPolicy, PutRolePolicy, PutGroupPolicy]
+    requestParameters.policyDocument|re: '"Action"\s*:\s*(\[\s*)?"\*"'
+  ok:
+    success: 'true'
+  condition: (managed or inline) and ok
+false_positives:
+  - Deliberate admin grants; they should still go through change control.
+remediation:
+  - Detach the policy (or delete the inline policy) and review what the principal did with it.
+---
+id: TH-024
+title: Lambda function created by an IAM user with a passed role
+severity: medium
+description: >
+  An IAM user created a Lambda function and passed it an execution role. iam:PassRole is
+  not logged as its own event; it shows up as the `role` parameter of CreateFunction.
+  Passing a more privileged role to new code is a classic privilege escalation.
+attack: [T1648, T1098.003]
+references:
+  - https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_passrole.html
+detection:
+  selection:
+    eventSource: lambda.amazonaws.com
+    eventName|startswith: CreateFunction
+    userIdentity.type: IAMUser
+    requestParameters.role|exists: true
+    success: 'true'
+  condition: selection
+false_positives:
+  - Developers deploying functions by hand instead of through CI.
+remediation:
+  - Delete the function and check what its role did (investigate --principal <role ARN>).
+---
+id: TH-025
+title: IAM changed from a Lambda function's role session
+severity: high
+description: >
+  A role session that Lambda created for a function made an IAM write call. Functions
+  rarely manage IAM; attackers use them to act with a role they could only pass, not assume.
+attack: [T1098.003, T1648]
+references:
+  - https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    readOnly: 'false'
+    userIdentity.type: AssumedRole
+  condition: selection
+where: "access_key_id IN (SELECT key_id FROM credentials WHERE issued_by = 'lambda.amazonaws.com')"
+false_positives:
+  - Functions that legitimately rotate keys or manage IAM (rare; document them).
+remediation:
+  - Revoke active sessions of the role and remove the function that made the call.
+---
+id: TH-026
+title: MFA device deactivated or deleted
+severity: high
+description: >
+  An MFA device was deactivated or a virtual MFA device deleted, lowering the bar for the
+  next console sign-in.
+attack: [T1556.006]
+references:
+  - https://attack.mitre.org/techniques/T1556/006/
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: [DeactivateMFADevice, DeleteVirtualMFADevice]
+    success: 'true'
+  condition: selection
+false_positives:
+  - A user replacing a lost phone with help from an admin.
+remediation:
+  - Re-enrol MFA for the affected user and confirm the change with them.

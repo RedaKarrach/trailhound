@@ -1,0 +1,152 @@
+id: TH-001
+title: Root user console login
+severity: high
+description: >
+  Someone signed in to the AWS console as the root user. Root should almost never be
+  used day to day; every root sign-in deserves a look.
+attack: [T1078.004]
+references:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html
+  - https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html
+detection:
+  selection:
+    eventSource: signin.amazonaws.com
+    eventName: ConsoleLogin
+    userIdentity.type: Root
+    responseElements.ConsoleLogin: Success
+  condition: selection
+false_positives:
+  - Planned break-glass use, billing or account-level tasks that require root.
+remediation:
+  - Confirm with the account owner whether the root sign-in was planned.
+  - Rotate the root password and review root MFA devices.
+---
+id: TH-002
+title: Root console login without MFA
+severity: critical
+description: >
+  The root user signed in to the console and CloudTrail records MFAUsed = No. A root
+  password alone is enough to take over the whole account.
+attack: [T1078.004]
+references:
+  - https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html
+detection:
+  selection:
+    eventName: ConsoleLogin
+    userIdentity.type: Root
+    responseElements.ConsoleLogin: Success
+    additionalEventData.MFAUsed: 'No'
+  condition: selection
+false_positives:
+  - None expected; root without MFA is a finding even when it was you.
+remediation:
+  - Reset the root password from a trusted device and enable a hardware or virtual MFA on root.
+  - Review everything the root session did (investigate --principal root).
+---
+id: TH-003
+title: IAM user console login without MFA
+severity: medium
+description: >
+  An IAM user signed in to the console with a password only.
+attack: [T1078.004]
+references:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_mfa.html
+detection:
+  selection:
+    eventName: ConsoleLogin
+    userIdentity.type: IAMUser
+    responseElements.ConsoleLogin: Success
+    additionalEventData.MFAUsed: 'No'
+  condition: selection
+false_positives:
+  - Users who have not enrolled MFA yet (that is a finding of its own).
+remediation:
+  - Enforce MFA for console users with an IAM policy condition on aws:MultiFactorAuthPresent.
+---
+id: TH-004
+title: API activity by the root user
+severity: high
+description: >
+  The root user made API calls (console actions or access keys). Root bypasses every
+  IAM permission boundary inside the account.
+attack: [T1078.004]
+references:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-tasks.html
+detection:
+  selection:
+    userIdentity.type: Root
+    eventType: AwsApiCall
+  filter_service:
+    userIdentity.invokedBy|exists: true
+  condition: selection and not filter_service
+false_positives:
+  - Account-level tasks that only root can perform.
+remediation:
+  - Delete any root access keys; root should have none.
+  - Review IAM changes made by root and roll back anything unexpected.
+---
+id: TH-005
+title: Burst of failed console logins
+severity: medium
+description: >
+  Five or more failed console sign-ins from one IP address within ten minutes.
+attack: [T1110.001]
+references:
+  - https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-event-reference-aws-console-sign-in-events.html
+detection:
+  selection:
+    eventName: ConsoleLogin
+    responseElements.ConsoleLogin: Failure
+  condition: selection
+group_by: [sourceIPAddress]
+aggregate:
+  type: burst
+  window: 10m
+  min_count: 5
+false_positives:
+  - A user who forgot their password and keeps trying.
+remediation:
+  - Block the source IP at the edge if it is not yours and check whether any attempt succeeded.
+---
+id: TH-006
+title: Long-term access key used from a new IP address
+severity: low
+description: >
+  A long-term access key (AKIA...) that was already in use during the learning period
+  appears from an IP address it never used before. This is the first thing that changes
+  when a leaked key is picked up by someone else.
+attack: [T1078.004]
+references:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html
+detection:
+  selection:
+    userIdentity.accessKeyId|startswith: AKIA
+  condition: selection
+group_by: [userIdentity.accessKeyId]
+aggregate:
+  type: new_value
+  field: sourceIPAddress
+  learning: 48h
+false_positives:
+  - Travel, new office, VPN or home IP changes.
+  - The learning period is taken from the start of the loaded data, so short datasets are noisy.
+remediation:
+  - Ask the key owner whether the new IP is theirs; if not, deactivate the key (keyleak contain).
+---
+id: TH-007
+title: Request made with a penetration-testing distribution user agent
+severity: medium
+description: >
+  The user agent names an offensive Linux distribution or an AWS exploitation framework
+  (Kali, Parrot, Pentoo, Pacu). GuardDuty raises PenTest:IAMUser findings for the same.
+attack: [T1078.004]
+references:
+  - https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html
+detection:
+  selection:
+    userAgent|contains: [kali, parrot, pentoo, pacu]
+  condition: selection
+false_positives:
+  - Your own red team or penetration testers.
+remediation:
+  - Treat the credentials as compromised unless an authorised test is running.

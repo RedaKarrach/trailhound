@@ -1,0 +1,158 @@
+id: TH-040
+title: CloudTrail logging stopped
+severity: critical
+description: >
+  StopLogging on a trail. Everything after this is invisible to that trail.
+attack: [T1562.008]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.defense-evasion.cloudtrail-stop/
+detection:
+  selection:
+    eventSource: cloudtrail.amazonaws.com
+    eventName: StopLogging
+  condition: selection
+false_positives:
+  - Planned trail migrations.
+remediation:
+  - Start logging again (aws cloudtrail start-logging) and protect trails with an SCP denying StopLogging.
+---
+id: TH-041
+title: CloudTrail trail deleted
+severity: critical
+description: >
+  DeleteTrail removes a trail entirely.
+attack: [T1562.008]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.defense-evasion.cloudtrail-delete/
+detection:
+  selection:
+    eventSource: cloudtrail.amazonaws.com
+    eventName: DeleteTrail
+  condition: selection
+false_positives:
+  - Decommissioning a duplicate trail.
+remediation:
+  - Recreate the trail, and use an organization trail that member accounts cannot delete.
+---
+id: TH-042
+title: CloudTrail event selectors or trail settings changed
+severity: high
+description: >
+  PutEventSelectors, PutInsightSelectors or UpdateTrail can quietly stop recording
+  management or data events without stopping the trail.
+attack: [T1562.008]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.defense-evasion.cloudtrail-event-selectors/
+detection:
+  selection:
+    eventSource: cloudtrail.amazonaws.com
+    eventName: [PutEventSelectors, PutInsightSelectors, UpdateTrail, DeleteEventDataStore]
+  condition: selection
+false_positives:
+  - Cost tuning of data events.
+remediation:
+  - Restore the previous selectors; compare with GetEventSelectors output from before the change.
+---
+id: TH-043
+title: Security monitoring service disabled
+severity: high
+description: >
+  GuardDuty, Security Hub, AWS Config or IAM Access Analyzer was turned off or had its
+  recorder or detector removed.
+attack: [T1562.001]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.defense-evasion.vpc-remove-flow-logs/
+  - https://attack.mitre.org/techniques/T1562/001/
+detection:
+  selection:
+    eventName: [DeleteDetector, DisassociateFromMasterAccount, DisassociateFromAdministratorAccount,
+                DisableSecurityHub, StopConfigurationRecorder, DeleteConfigurationRecorder,
+                DeleteDeliveryChannel, DeleteAnalyzer, DeleteFlowLogs]
+  guardduty_off:
+    eventName: UpdateDetector
+    requestParameters.enable: 'false'
+  condition: selection or guardduty_off
+false_positives:
+  - Planned changes to the security tooling.
+remediation:
+  - Re-enable the service and protect it with an SCP.
+---
+id: TH-044
+title: Security group opened to the internet
+severity: medium
+description: >
+  An ingress rule allowing 0.0.0.0/0 or ::/0 was added to a security group.
+attack: [T1562.007]
+references:
+  - https://attack.mitre.org/techniques/T1562/007/
+detection:
+  selection:
+    eventSource: ec2.amazonaws.com
+    eventName: [AuthorizeSecurityGroupIngress, ModifySecurityGroupRules]
+    success: 'true'
+  world:
+    requestParameters|contains: ['0.0.0.0/0', '::/0']
+  condition: selection and world
+false_positives:
+  - Public load balancers on 80/443.
+remediation:
+  - Restrict the rule to known CIDRs; never expose 22, 3389 or databases to the internet.
+---
+id: TH-045
+title: GPU or very large instance launched
+severity: medium
+description: >
+  RunInstances for GPU/accelerator families or 24xlarge/metal sizes, the usual
+  cryptomining profile after a key leak.
+attack: [T1496.001]
+references:
+  - https://attack.mitre.org/techniques/T1496/001/
+detection:
+  selection:
+    eventSource: ec2.amazonaws.com
+    eventName: RunInstances
+    requestParameters.instanceType|re: '^(p\d|g\d|inf\d|trn\d|dl\d)[a-z0-9-]*\.|\.(24xlarge|32xlarge|48xlarge|metal)$'
+  condition: selection
+false_positives:
+  - ML training workloads.
+remediation:
+  - Terminate instances nobody owns and check every region (keyleak sweep).
+---
+id: TH-046
+title: KMS key scheduled for deletion or disabled
+severity: high
+description: >
+  ScheduleKeyDeletion or DisableKey makes data encrypted with the key unreadable: a
+  ransom or destruction step.
+attack: [T1485]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.impact.s3-ransomware-client-side-encryption/
+detection:
+  selection:
+    eventSource: kms.amazonaws.com
+    eventName: [ScheduleKeyDeletion, DisableKey]
+  condition: selection
+false_positives:
+  - Planned key retirement.
+remediation:
+  - Cancel the deletion (aws kms cancel-key-deletion) within the waiting period.
+---
+id: TH-047
+title: Command sent to instances through SSM by an IAM user
+severity: medium
+description: >
+  ssm:SendCommand or StartSession by an IAM user's credentials runs code on instances
+  without SSH.
+attack: [T1651]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.execution.ssm-send-command/
+detection:
+  selection:
+    eventSource: ssm.amazonaws.com
+    eventName: [SendCommand, StartSession]
+    userIdentity.type: IAMUser
+  condition: selection
+false_positives:
+  - Administrators using Session Manager instead of SSH (expected; review who and where).
+remediation:
+  - Review the command document and parameters in the event; isolate affected instances if unknown.

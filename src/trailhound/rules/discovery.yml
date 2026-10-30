@@ -1,0 +1,121 @@
+id: TH-010
+title: Burst of discovery calls by one credential
+severity: medium
+description: >
+  One access key made at least 20 List/Describe/Get calls covering at least 10 different
+  APIs with no pause longer than five minutes. Attackers enumerate what a stolen key can
+  see before doing anything else.
+attack: [T1580, T1526, T1087.004]
+references:
+  - https://hackingthe.cloud/aws/enumeration/enumerate_permissions_without_logging/
+detection:
+  selection:
+    eventName|startswith: [List, Describe, Get]
+  filter_aws:
+    isAwsSource: 'true'
+  filter_iac:
+    userAgent|contains: [Terraform, cloudformation.amazonaws.com]
+  condition: selection and not 1 of filter_*
+group_by: [userIdentity.accessKeyId]
+aggregate:
+  type: burst
+  window: 5m
+  min_count: 20
+  min_distinct:
+    field: eventName
+    count: 10
+false_positives:
+  - Security scanners (Prowler, ScoutSuite, CSPM agents) and inventory tools.
+  - Infrastructure-as-code plans; Terraform and CloudFormation user agents are excluded, which an attacker can spoof.
+remediation:
+  - Identify the human behind the key; scanners should run under a dedicated, documented role.
+---
+id: TH-011
+title: Burst of access-denied errors
+severity: medium
+description: >
+  At least eight AccessDenied/UnauthorizedOperation errors from one credential within
+  ten minutes: someone is probing what the key is allowed to do.
+attack: [T1580, T1078.004]
+references:
+  - https://docs.aws.amazon.com/IAM/latest/UserGuide/troubleshoot_access-denied.html
+detection:
+  selection:
+    errorCode: [AccessDenied, AccessDeniedException, Client.UnauthorizedOperation, UnauthorizedOperation]
+  condition: selection
+group_by: [userIdentity.accessKeyId]
+aggregate:
+  type: burst
+  window: 10m
+  min_count: 8
+false_positives:
+  - Misconfigured applications retrying a denied call; scanners running with partial permissions.
+remediation:
+  - If the caller is not a known tool, treat the key as compromised and review its successful calls too.
+---
+id: TH-012
+title: IAM enumeration with a long-term access key
+severity: low
+description: >
+  IAM users, roles, groups or the full authorization details were listed with an access
+  key (not from the console).
+attack: [T1087.004, T1069.003]
+references:
+  - https://attack.mitre.org/techniques/T1087/004/
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: [ListUsers, ListRoles, ListGroups, GetAccountAuthorizationDetails, ListAttachedUserPolicies,
+                ListGroupsForUser]
+    userIdentity.accessKeyId|startswith: AKIA
+  condition: selection
+false_positives:
+  - Admin scripts and security scanners.
+remediation:
+  - Confirm the caller; IAM enumeration from a deploy or service user is unusual.
+---
+id: TH-013
+title: Bucket contents listed with an IAM user key
+severity: low
+description: >
+  ListObjects/ListObjectsV2 (S3 data events) made by an IAM user's long-term access key.
+  Attackers list a bucket before downloading from it.
+attack: [T1619]
+references:
+  - https://docs.aws.amazon.com/AmazonS3/latest/userguide/cloudtrail-logging-s3-info.html
+detection:
+  selection:
+    eventSource: s3.amazonaws.com
+    eventName: [ListObjects, ListObjectsV2]
+    userIdentity.type: IAMUser
+    userIdentity.accessKeyId|startswith: AKIA
+  condition: selection
+false_positives:
+  - Batch jobs that run as IAM users (they should be moved to roles).
+remediation:
+  - Check what was downloaded afterwards from the same bucket by the same key.
+---
+id: TH-014
+title: Activity in a region not used before
+severity: low
+description: >
+  API calls in an AWS region that the account had not used during the learning period.
+  Attackers sweep every region, and spin up resources where nobody looks.
+attack: [T1535, T1580]
+references:
+  - https://attack.mitre.org/techniques/T1535/
+detection:
+  selection:
+    awsRegion|exists: true
+  filter_aws:
+    isAwsSource: 'true'
+  condition: selection and not filter_aws
+group_by: [recipientAccountId]
+aggregate:
+  type: new_value
+  field: awsRegion
+  learning: 48h
+false_positives:
+  - A team starting to use a new region.
+remediation:
+  - Disable unused regions with an SCP (aws:RequestedRegion) and check them for resources.
