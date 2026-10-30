@@ -1,12 +1,14 @@
 # Sigma support
 
+**[▶ Live demo](https://redakarrach.github.io/trailhound/)** · [sample report](https://redakarrach.github.io/trailhound/report.html) · [README](../README.md) · companion to [keyleak](https://github.com/RedaKarrach/keyleak)
+
 TrailHound imports Sigma rules whose logsource is `product: aws` and `service: cloudtrail` and translates them
 to DuckDB SQL over its normalised `events` table.
 
 ```bash
 trailhound sigma check path/to/rules/          # which rules translate, and why the others do not
 trailhound sigma convert rule.yml              # print the SQL for one rule
-trailhound detect --db case.duckdb --sigma path/to/rules/
+trailhound hunt --sigma path/to/rules/
 ```
 
 ## Why not pySigma

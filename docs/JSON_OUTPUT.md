@@ -1,5 +1,7 @@
 # JSON output (schema 1.0)
 
+**[▶ Live demo](https://redakarrach.github.io/trailhound/)** · [sample report](https://redakarrach.github.io/trailhound/report.html) · [README](../README.md) · companion to [keyleak](https://github.com/RedaKarrach/keyleak)
+
 `trailhound investigate` writes `cases/<case>/report.json`, and `trailhound report --json FILE` writes the
 same document. It is meant to be consumed by other tools (keyleak, SOAR playbooks such as Shuffle, case
 managers such as TheHive). The contract:

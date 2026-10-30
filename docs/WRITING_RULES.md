@@ -1,5 +1,7 @@
 # Writing rules
 
+**[▶ Live demo](https://redakarrach.github.io/trailhound/)** · [sample report](https://redakarrach.github.io/trailhound/report.html) · [README](../README.md) · companion to [keyleak](https://github.com/RedaKarrach/keyleak)
+
 Rules are YAML files. The built-in ones live in `src/trailhound/rules/` (several rules per file, separated by
 `---`); your own can live anywhere and are loaded with `--rules path/`. Sigma rules work too (`--sigma`), see
 [SIGMA.md](SIGMA.md).

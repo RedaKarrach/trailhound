@@ -1,5 +1,7 @@
 # Decisions
 
+**[▶ Live demo](https://redakarrach.github.io/trailhound/)** · [sample report](https://redakarrach.github.io/trailhound/report.html) · [README](../README.md) · companion to [keyleak](https://github.com/RedaKarrach/keyleak)
+
 Choices made while building TrailHound, with the reason for each. Newest last.
 
 ## Environment and workflow

@@ -1,5 +1,7 @@
 # Architecture
 
+**[▶ Live demo](https://redakarrach.github.io/trailhound/)** · [sample report](https://redakarrach.github.io/trailhound/report.html) · [README](../README.md) · companion to [keyleak](https://github.com/RedaKarrach/keyleak)
+
 TrailHound is a single Python package with no server. Each investigation is a case: a folder under `cases/<name>/`
 holding one DuckDB database (events, credentials, sessions, findings, fetch log, metadata) and the reports.
 

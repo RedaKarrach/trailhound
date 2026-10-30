@@ -1,5 +1,7 @@
 # keyleak → TrailHound handoff
 
+**[▶ Live demo](https://redakarrach.github.io/trailhound/)** · [sample report](https://redakarrach.github.io/trailhound/report.html) · [README](../README.md) · companion to [keyleak](https://github.com/RedaKarrach/keyleak)
+
 [keyleak](https://github.com/RedaKarrach/keyleak) and TrailHound answer the same question at two different
 moments of an incident.
 
