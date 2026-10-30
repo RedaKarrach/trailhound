@@ -164,9 +164,78 @@ def run_rule(con: duckdb.DuckDBPyConnection, rule: Rule) -> list[Finding]:
     return out
 
 
-def run_rules(con: duckdb.DuckDBPyConnection, rules: list[Rule], *, store: bool = True) -> DetectionRun:
+GAP_RULE_ID = "TH-GAP"
+DEFAULT_GAP_SECONDS = 3600
+GAP_MEDIAN_FACTOR = 20
+
+
+def detect_gaps(
+    con: duckdb.DuckDBPyConnection, min_gap: int = DEFAULT_GAP_SECONDS, factor: int = GAP_MEDIAN_FACTOR
+) -> list[Finding]:
+    """Unexplained silences in the log stream, per account.
+
+    A gap is reported when no event at all was recorded for longer than both `min_gap`
+    seconds and `factor` times the account's median time between events. Quiet accounts
+    have long natural gaps; busy ones should not go silent for an hour.
+    """
+    rows = con.execute(
+        f"""
+WITH t AS (
+  SELECT coalesce(recipient_account_id, '-') AS acct, event_id, event_time,
+         lag(event_time) OVER w AS prev, lag(event_id) OVER w AS prev_id
+  FROM events WINDOW w AS (PARTITION BY coalesce(recipient_account_id, '-') ORDER BY event_time, event_id)
+), m AS (
+  SELECT acct, median(epoch(event_time - prev)) AS med FROM t WHERE prev IS NOT NULL GROUP BY acct
+)
+SELECT t.acct, t.prev, t.event_time, t.prev_id, t.event_id, epoch(t.event_time - t.prev) AS gap, m.med
+FROM t JOIN m USING (acct)
+WHERE t.prev IS NOT NULL AND epoch(t.event_time - t.prev) >= greatest({int(min_gap)}, {int(factor)} * m.med)
+ORDER BY t.prev
+"""
+    ).fetchall()
+    out = []
+    for acct, prev, cur, prev_id, cur_id, gap, med in rows:
+        hours, rest = divmod(int(gap), 3600)
+        title = f"Logging gap: no events for {hours}h{rest // 60:02d}m"
+        desc = (
+            f"Nothing was recorded for account {acct} between {prev:%Y-%m-%d %H:%M:%S} and "
+            f"{cur:%Y-%m-%d %H:%M:%S} UTC, "
+            f"while the account normally logs an event every {med:.0f}s (median). Check whether a trail was "
+            "stopped, its event selectors narrowed, or files are missing from the export."
+        )
+        out.append(
+            Finding(
+                id=_finding_id(GAP_RULE_ID, acct, prev),
+                rule_id=GAP_RULE_ID,
+                title=title,
+                severity="medium",
+                techniques=["T1562.008"],
+                tactics=["defense-evasion"],
+                group=acct,
+                first_seen=prev,
+                last_seen=cur,
+                event_count=2,
+                failed_count=0,
+                actors=[],
+                source_ips=[],
+                access_keys=[],
+                event_ids=[prev_id, cur_id],
+                description=desc,
+            )
+        )
+    return out
+
+
+def run_rules(
+    con: duckdb.DuckDBPyConnection, rules: list[Rule], *, store: bool = True, gaps: int | None = DEFAULT_GAP_SECONDS
+) -> DetectionRun:
+    """Run every rule, plus the logging-gap check unless `gaps` is None (minimum gap in seconds)."""
     started = time.perf_counter()
     run = DetectionRun()
+    if gaps is not None:
+        t0 = time.perf_counter()
+        run.findings.extend(detect_gaps(con, gaps))
+        run.timings[GAP_RULE_ID] = time.perf_counter() - t0
     for rule in rules:
         t0 = time.perf_counter()
         try:
