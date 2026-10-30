@@ -213,7 +213,6 @@ SELECT
   trim(regexp_replace(coalesce(user_agent, ''), '\\s*(md/command#|command/)\\S*', '', 'g')) AS ua_family,
   (source_ip LIKE '%.amazonaws.com' OR source_ip LIKE 'AWS Internal%') AS is_aws_source
 FROM y
-QUALIFY row_number() OVER (PARTITION BY event_id ORDER BY src) = 1
 """
 
 
@@ -240,6 +239,13 @@ def ingest(con: duckdb.DuckDBPyConnection, paths: Iterable[Path], *, append: boo
     row = con.execute("SELECT count(*) FROM raw").fetchone()
     stats.records = int(row[0]) if row else 0
     con.execute(f"CREATE OR REPLACE TABLE events AS {_normalise_sql()}")
+    # De-duplicate by eventID only when needed: the window over wide rows is the slowest step.
+    row = con.execute("SELECT count(event_id) - count(DISTINCT event_id) FROM events").fetchone()
+    if row and row[0]:
+        con.execute(
+            "CREATE OR REPLACE TABLE events AS SELECT * FROM events "
+            "QUALIFY event_id IS NULL OR row_number() OVER (PARTITION BY event_id ORDER BY src) = 1"
+        )
     con.execute("DROP TABLE raw")
     row = con.execute("SELECT count(*) FROM events").fetchone()
     stats.events = int(row[0]) if row else 0
