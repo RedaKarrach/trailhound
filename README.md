@@ -1,4 +1,8 @@
-# TrailHound · [live demo](https://redakarrach.github.io/trailhound/)
+<p align="center"><img src="docs/assets/logo-wordmark.svg" width="860" alt="TrailHound: from a leaked key to a full blast-radius report"></p>
+
+<h3 align="center"><a href="https://redakarrach.github.io/trailhound/">▶ Live demo</a> · <a href="https://redakarrach.github.io/trailhound/report.html">sample report</a> · companion to <a href="https://github.com/RedaKarrach/keyleak">keyleak</a></h3>
+
+# TrailHound
 
 TrailHound is a command-line tool that investigates AWS CloudTrail logs to show what an attacker did with a leaked access key.
 
@@ -14,7 +18,7 @@ TrailHound is a command-line tool that investigates AWS CloudTrail logs to show 
 
 ## Where it fits
 
-[keyleak](https://github.com/RedaKarrach/keyleak) detects and disables the leaked key; TrailHound then shows what the attacker did with it and what else must be revoked.
+TrailHound is the companion to **[keyleak](https://github.com/RedaKarrach/keyleak)**: keyleak detects and disables the leaked key, then TrailHound shows what the attacker did with it and what else must be revoked.
 
 ```
   leaked key ──► keyleak ──────► key disabled
@@ -24,6 +28,8 @@ TrailHound is a command-line tool that investigates AWS CloudTrail logs to show 
 ```
 
 ## Try it in 1 minute
+
+**[Open the live demo](https://redakarrach.github.io/trailhound/)**, or run it yourself:
 
 ```bash
 pip install git+https://github.com/RedaKarrach/trailhound
@@ -37,9 +43,6 @@ trailhound simulate
 trailhound investigate --access-key AKIAIOSFODNN7EXAMPLE
 ```
 
-Live demo: **https://redakarrach.github.io/trailhound/** (the full report is
-[report.html](https://redakarrach.github.io/trailhound/report.html)).
-
 ![The HTML report: kill chain, timeline, attack graph and revoke list](docs/assets/report.gif)
 
 ---
@@ -50,15 +53,10 @@ Live demo: **https://redakarrach.github.io/trailhound/** (the full report is
 CloudTrail log files (JSON/.gz)  +  the key ID (AKIA…, not the secret)  →  TrailHound  →  report
 ```
 
-| | What it is | Where you get it |
-| --- | --- | --- |
-| **CloudTrail log files** | AWS records every API call in your account (who, what, when, from where). A trail writes them to S3 as gzipped JSON. | Download the trail's S3 folder or the console's event-history export. No files? `--live` fetches them read-only, or `trailhound simulate` makes realistic ones. |
-| **The key ID** | The public half of an access key, starting with `AKIA`. It is in every log line the key produced, so it is the search term. Never the secret. | GitHub's secret-scanning alert, AWS's "compromised key" email, [keyleak](https://github.com/RedaKarrach/keyleak), or the leaking commit. A user (`--principal`) or an IP (`--ip`) work too. |
-| **TrailHound** | Loads the files into a local DuckDB case, runs ATT&CK-mapped rules, follows every key, role session and user the attacker created, and lists what must be undone. | Runs on your laptop, offline. |
-| **The report** | One HTML file, plus Markdown, JSON (documented, versioned) and STIX 2.1. | `cases/<case>/report.html` |
-
-The [landing page of the live demo](https://redakarrach.github.io/trailhound/) shows the same flow
-interactively and steps through the demo investigation one hop at a time.
+The log files are what AWS writes to your trail's S3 bucket (or `--live` fetches them read-only). The key ID is
+the public half of the key, the search term; TrailHound never needs the secret. A user (`--principal`) or an IP
+(`--ip`) work as starting points too. The report is one HTML file in `cases/<case>/`, plus Markdown, JSON and
+STIX 2.1.
 
 ## Architecture
 
@@ -152,20 +150,11 @@ pip install 'trailhound[live] @ git+https://github.com/RedaKarrach/trailhound'
 trailhound investigate --access-key AKIA... --live --profile my-admin --regions all --days 90
 ```
 
-- It never authenticates with the investigated key: it uses your own profile or environment and refuses to
-  start if those credentials are one of the keys under investigation.
-- It looks events up with `cloudtrail:LookupEvents` (by `AccessKeyId`, then by `Username` for created users)
-  in every enabled region (`ec2:DescribeRegions`), with pagination and backoff on throttling, and fetches
-  again for every new key or user the pivot rules find.
-- `--trail-bucket s3://bucket/prefix` also reads the trail's S3 files, for history beyond 90 days and for
-  data events.
-- Everything is cached in the case with a fetch log (time, account, regions, API calls), so the investigation
-  can be re-run offline.
-
-Minimal read-only policy: [docs/IAM_POLICY.json](docs/IAM_POLICY.json). It allows `cloudtrail:LookupEvents`
-and `ec2:DescribeRegions` (both only support `"Resource": "*"`) and `s3:ListBucket` / `s3:GetObject` on your
-trail bucket only; replace `YOUR-TRAIL-BUCKET`, and add `kms:Decrypt` on the trail's key if the logs are
-SSE-KMS encrypted. `sts:GetCallerIdentity`, used to record the account, needs no permission.
+It uses your own profile, never the investigated key (it refuses to start if they match), looks events up with
+`cloudtrail:LookupEvents` in every enabled region with backoff on throttling, fetches again for every new key or
+user the pivot rules find, and caches everything in the case so the investigation re-runs offline.
+`--trail-bucket s3://...` adds the trail's S3 files (older history, data events). Least-privilege policy:
+[docs/IAM_POLICY.json](docs/IAM_POLICY.json) (set your bucket name; add `kms:Decrypt` if the logs are SSE-KMS).
 
 **Live mode has been tested with botocore Stubber (real boto3 clients, stubbed AWS responses), not against a
 real AWS account.**
@@ -194,20 +183,11 @@ Last local run (Windows 11, Python 3.12.6): **119 tests passed**, **98% line cov
 package (every module 95% or more), `ruff check`, `ruff format --check` and `mypy --strict` clean. CI runs the
 same on Python 3.12 and 3.13 on every push.
 
-What the tests check, against the simulator's ground truth:
-
-- every injected scenario is detected with its expected ATT&CK techniques;
-- the pivot finds every attacker-created access key, user and role session, with the right confidence, and
-  the revoke list covers all of them;
-- false positives on the identical week without attacks are measured (one week, seed 42: 9 findings, of which
-  1 high, all from benign look-alikes planted on purpose; three seeds: 28, see
-  [docs/EVALUATION.md](docs/EVALUATION.md));
-- every input format parses to the same events (S3 export, console download, `lookup-events` output, JSON
-  Lines, bare arrays, gzip or not), with de-duplication;
-- the Sigma translator (modifiers, wildcards, conditions, refusals);
-- live mode against botocore Stubber (pagination, throttling backoff, pivot re-fetch, trail bucket, refusing
-  the investigated key);
-- the JSON report matches its documented schema; the STIX bundle validates with the `stix2` library.
+The tests check, against the simulator's ground truth, that every scenario is detected with its ATT&CK
+techniques, that the pivot finds every attacker-created key, user and role session, and how many false positives
+the same week without attacks produces (seed 42: 9 findings, 1 high, all from benign look-alikes planted on
+purpose; [docs/EVALUATION.md](docs/EVALUATION.md)). They also cover every input format, the Sigma translator,
+live mode against botocore Stubber, the documented JSON schema and STIX validation.
 
 ## More
 
