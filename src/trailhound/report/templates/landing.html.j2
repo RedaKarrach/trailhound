@@ -104,7 +104,7 @@ footer { padding: 30px 0 50px; color: var(--faint); font-size: 13px; border-top:
 <div class="hero">
   <div class="kicker">Offline AWS CloudTrail forensics</div>
   <h1>From a leaked key to a full blast-radius report.</h1>
-  <p class="lead">Give TrailHound your <b>CloudTrail log files</b> and the <b>ID of the leaked access key</b>. It works out what the attacker did, which new keys and users they made, what they touched, and what you need to clean up. It runs on your laptop; nothing is sent anywhere and it never needs AWS credentials.</p>
+  <p class="lead">Give TrailHound your <b>CloudTrail log files</b> and the <b>ID of the leaked access key</b>. It works out what the attacker did, which new keys and users they made, what they touched, and what you need to clean up. It runs on your laptop on log files; if you have no files, it can fetch them itself with your own read-only AWS access. It never uses the leaked key.</p>
 
   <div class="pipe" id="how" role="tablist" aria-label="How TrailHound works">
     <button class="node" role="tab" data-k="logs" aria-selected="true"><span class="step">You bring</span><span class="title">CloudTrail log files</span><span class="hint">JSON or .json.gz, as AWS writes them to S3</span></button>
@@ -161,7 +161,8 @@ footer { padding: 30px 0 50px; color: var(--faint); font-size: 13px; border-top:
       '<li><b>Detects</b> attacker behaviour with ' + L.rules + ' rules mapped to MITRE ATT&amp;CK, and can import Sigma rules.</li>' +
       '<li><b>Follows the trail</b>: everything the key did, then every key, user or role it created or assumed, and what those did in turn.</li>' +
       '<li><b>Separates</b> what worked from what was denied, and lists every IP, user agent and resource involved.</li></ul>' +
-      '<p>It never connects to AWS. It only reads the files you give it.</p>',
+      '<p>By default it only reads the files you give it. With <code>--live</code> it fetches the events itself through CloudTrail LookupEvents, read-only, with your own credentials, and refuses to run with the investigated key.</p>' +
+      '<p>The result is a <b>revoke list</b>: every key, role session, user and permission change to undo, not just the leaked key.</p>',
     report: '<h3>The report</h3><p>One HTML file you can open offline and send to your team, plus Markdown, JSON and a STIX 2.1 bundle for threat-intel tools. In the demo it found:</p>' +
       '<div class="stats">' + L.stats.map((s) => '<div><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></div>').join('') + '</div>' +
       '<ul><li>a verdict and an ATT&amp;CK kill chain</li><li>an interactive timeline and attack graph</li><li>every finding with its ATT&amp;CK technique</li><li>indicators to block, and a cleanup checklist with the exact AWS CLI commands</li></ul>' +

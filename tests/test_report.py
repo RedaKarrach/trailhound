@@ -92,3 +92,93 @@ def test_stix_bundle_validates(case: Case) -> None:
     assert len(parsed.objects) == len(bundle["objects"])
     assert st.bundle(data)["id"] == bundle["id"]  # deterministic ids
     assert json.loads(st.dumps(data))["type"] == "bundle"
+
+
+def test_json_contract_matches_docs(case: Case) -> None:
+    """The fields promised in docs/JSON_OUTPUT.md (schema 1.0) are all there."""
+    d = json.loads(rr.to_json(_data(case)))
+    assert d["schema_version"] == "1.0"
+    top = {
+        "title",
+        "case_id",
+        "verdict",
+        "worst_severity",
+        "generator",
+        "generated_at",
+        "dataset",
+        "summary",
+        "findings",
+        "investigation",
+        "iocs",
+        "checklist",
+        "logging",
+        "timeline",
+        "rules",
+        "note",
+    }
+    assert top <= d.keys()
+    inv = d["investigation"]
+    assert {
+        "kind",
+        "seeds",
+        "summary",
+        "leads",
+        "skipped_leads",
+        "correlated",
+        "privilege_changes",
+        "revoke",
+        "logging",
+        "actions",
+        "resources",
+        "source_ips",
+        "user_agents",
+        "identities",
+        "access_keys",
+        "created",
+        "findings",
+        "graph",
+        "timeline",
+        "timeline_truncated",
+    } <= inv.keys()
+    lead = inv["leads"][0]
+    assert {
+        "lead",
+        "kind",
+        "value",
+        "depth",
+        "parent",
+        "via",
+        "via_event_id",
+        "confidence",
+        "role_arn",
+        "session_name",
+        "since",
+        "event_count",
+        "failed_count",
+        "first_seen",
+        "last_seen",
+        "pivots",
+    } <= lead.keys()
+    item = inv["revoke"][0]
+    assert {"kind", "target", "action", "command", "confidence", "why", "event_id"} <= item.keys()
+    f = d["findings"][0]
+    assert {
+        "id",
+        "rule_id",
+        "title",
+        "severity",
+        "techniques",
+        "tactics",
+        "group",
+        "first_seen",
+        "last_seen",
+        "event_count",
+        "failed_count",
+        "actors",
+        "source_ips",
+        "access_keys",
+        "event_ids",
+        "description",
+        "source",
+    } <= f.keys()
+    assert all(t.endswith("Z") for t in (f["first_seen"], f["last_seen"], d["generated_at"]))
