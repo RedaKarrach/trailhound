@@ -7,7 +7,7 @@
 <meta name="generator" content="{{ d.generator }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis-timeline/7.7.3/vis-timeline-graph2d.min.css">
 <style>
 /* Field-night (dark) is the default; manila (light) follows the OS or the toggle. */
@@ -18,7 +18,8 @@
   --ok: #7fb77e; --fail: #ff4d3d; --code: #221f1b; --dots: #2a2722;
   --n-ip: #b79cff; --n-key: #ff6a13; --n-id: #5fb3d9; --n-res: #8a857b;
   --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+  --mono: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
@@ -38,9 +39,10 @@
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 a { color: var(--blaze); }
-.mono, code, td.mono { font-family: var(--mono); font-size: 12px; }
+.mono, td.mono { font-family: var(--mono); font-size: 12.5px; }
+code { font-family: var(--code-font); font-size: 12px; }
 .muted { color: var(--muted); }
 .ok { color: var(--ok); } .fail { color: var(--fail); }
 
@@ -129,7 +131,7 @@ label { font-size: 13px; }
 .canvas { display: grid; grid-template-columns: minmax(0, 1fr) 300px; border: 1px solid var(--line); }
 #graph { height: 600px; background-color: var(--panel); background-image: radial-gradient(var(--dots) 1px, transparent 1px); background-size: 18px 18px; }
 .detail { border-left: 1px solid var(--line); padding: 14px; overflow: auto; max-height: 600px; font-size: 13px; background: var(--panel); }
-.detail pre, #tl-detail pre { white-space: pre-wrap; word-break: break-all; background: var(--code); padding: 8px; font: 11px/1.5 var(--mono); }
+.detail pre, #tl-detail pre { white-space: pre-wrap; word-break: break-all; background: var(--code); padding: 8px; font: 11px/1.5 var(--code-font); }
 #tl-detail { border: 1px solid var(--line); border-top: 0; padding: 12px 14px; background: var(--panel); display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
 .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
@@ -158,7 +160,7 @@ label { font-size: 13px; }
 .tasks li.task::before { content: counter(task, decimal-leading-zero); font-family: var(--mono); font-size: 11px; color: var(--faint); padding-top: 2px; }
 .tasks input { accent-color: var(--blaze); margin-top: 3px; }
 .tasks li.task:has(input:checked) .txt { text-decoration: line-through; color: var(--faint); }
-.tasks code { display: block; margin-top: 5px; background: var(--code); padding: 5px 8px; white-space: pre-wrap; word-break: break-all; font-size: 11.5px; }
+.tasks code { font-family: var(--code-font); display: block; margin-top: 5px; background: var(--code); padding: 5px 8px; white-space: pre-wrap; word-break: break-all; font-size: 11.5px; }
 .tasks li.phase { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--blaze); padding: 22px 0 6px; }
 footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: var(--faint); }
 
@@ -453,7 +455,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
   // graph
   function styleGraph(cy) {
     cy.style([
-      {selector: 'node', style: {'label': 'data(label)', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 8, 'color': css('--muted'),
+      {selector: 'node', style: {'label': 'data(label)', 'font-family': 'Inter, system-ui, sans-serif', 'font-size': 8, 'color': css('--muted'),
         'text-valign': 'bottom', 'text-margin-y': 4, 'width': 14, 'height': 14, 'background-color': css('--n-res'), 'shape': 'round-rectangle',
         'text-wrap': 'ellipsis', 'text-max-width': 130}},
       {selector: 'node[kind="ip"]', style: {'background-color': css('--n-ip'), 'shape': 'diamond', 'width': 24, 'height': 24, 'color': css('--ink'), 'font-size': 9}},
@@ -463,7 +465,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
       {selector: 'node[?created]', style: {'border-width': 2, 'border-color': css('--blaze'), 'border-style': 'dashed'}},
       {selector: 'node[?suspicious]', style: {'border-width': 2, 'border-color': css('--crit')}},
       {selector: 'edge', style: {'width': 1, 'line-color': css('--line'), 'target-arrow-color': css('--line'), 'target-arrow-shape': 'triangle', 'arrow-scale': .7,
-        'curve-style': 'bezier', 'label': 'data(label)', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 6.5, 'color': css('--faint'), 'text-rotation': 'autorotate'}},
+        'curve-style': 'bezier', 'label': 'data(label)', 'font-family': 'Inter, system-ui, sans-serif', 'font-size': 6.5, 'color': css('--faint'), 'text-rotation': 'autorotate'}},
       {selector: 'edge[kind="action"][success>0]', style: {'line-color': css('--ok'), 'target-arrow-color': css('--ok'), 'opacity': .75}},
       {selector: 'edge[kind="action"][success=0]', style: {'line-color': css('--fail'), 'target-arrow-color': css('--fail'), 'opacity': .75}},
       {selector: 'edge[kind="pivot"]', style: {'line-style': 'dashed', 'width': 3, 'line-color': css('--blaze'), 'target-arrow-color': css('--blaze'), 'color': css('--blaze'), 'font-size': 8}},
