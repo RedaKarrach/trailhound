@@ -154,3 +154,27 @@ false_positives:
   - A user replacing a lost phone with help from an admin.
 remediation:
   - Re-enrol MFA for the affected user and confirm the change with them.
+---
+id: TH-027
+title: Role trust policy changed to trust another account
+severity: high
+description: >
+  UpdateAssumeRolePolicy rewrote a role's trust policy so that a principal outside the
+  account (or anyone) can assume it. A backdoored trust policy survives every key rotation.
+attack: [T1098]
+references:
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.persistence.iam-backdoor-role/
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: UpdateAssumeRolePolicy
+    success: 'true'
+  condition: selection
+where: >
+  regexp_matches(replace(json_extract_string(request_parameters, '$.policyDocument'),
+  'arn:aws:iam::' || recipient_account_id || ':', ''), 'arn:aws:iam::\d{12}:')
+  OR json_extract_string(request_parameters, '$.policyDocument') LIKE '%"AWS":"*"%'
+false_positives:
+  - Planned cross-account access (partner or CI accounts); keep a list of expected accounts.
+remediation:
+  - Restore the previous trust policy and revoke the role's active sessions.

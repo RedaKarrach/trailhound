@@ -30,6 +30,26 @@ from .world import HOME_REGION, SENSITIVE_BUCKET, TRAIL_ARN, TRAIL_NAME, World
 
 Event = dict[str, Any]
 ADMIN_POLICY = "arn:aws:iam::aws:policy/AdministratorAccess"
+EXTERNAL_ACCOUNT = "999988887777"
+ALL_REGIONS = [
+    "us-east-1",
+    "us-east-2",
+    "us-west-1",
+    "us-west-2",
+    "ca-central-1",
+    "eu-west-1",
+    "eu-west-2",
+    "eu-west-3",
+    "eu-central-1",
+    "eu-north-1",
+    "ap-south-1",
+    "ap-southeast-1",
+    "ap-southeast-2",
+    "ap-northeast-1",
+    "ap-northeast-2",
+    "ap-northeast-3",
+    "sa-east-1",
+]
 
 
 @dataclass
@@ -43,6 +63,10 @@ class Label:
     compromised: list[str] = field(default_factory=list)
     created_identities: list[str] = field(default_factory=list)
     access_keys: list[str] = field(default_factory=list)
+    created_access_keys: list[str] = field(default_factory=list)
+    created_users: list[str] = field(default_factory=list)
+    role_sessions: list[dict[str, str]] = field(default_factory=list)
+    privilege_changes: list[str] = field(default_factory=list)
     expected_techniques: list[str] = field(default_factory=list)
     phases: dict[str, list[str]] = field(default_factory=dict)
     event_ids: list[str] = field(default_factory=list)
@@ -77,9 +101,10 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
         id="leaked-iam-user-key",
         name="Leaked IAM user access key",
         description=(
-            "The long-term key of svc-legacy-deploy (a Jenkins user with too many permissions) is pushed "
-            "to a public repository. An attacker on a Kali VPS uses it for recon, mints a key for the admin "
-            "alice, gives itself AdministratorAccess (directly and through a Lambda that passes an "
+            "The long-term key AKIAIOSFODNN7EXAMPLE of svc-legacy-deploy (a Jenkins user with too many "
+            "permissions) is pushed to a public repository. An attacker on a Kali VPS uses it for recon across "
+            "every region, mints a key for the admin alice, assumes AcmeAdminRole and makes it trust an "
+            "external account, gives itself AdministratorAccess (directly and through a Lambda that passes an "
             "over-privileged role), creates a backdoor user with console access, steals finance data, makes "
             "the bucket public and finally tries to blind CloudTrail. The account trail is stopped and "
             "deleted, but the organisation trail keeps recording, which is why the end of the attack is "
@@ -97,6 +122,7 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
             "T1530",
             "T1537",
             "T1562.008",
+            "T1098",
         ],
     )
     r = Recorder(label)
@@ -158,16 +184,7 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
     for source, name, denied, region in recon:
         req = {"userName": victim.name} if "User" in name and name != "ListUsers" else None
         call(k0, source, name, req=req, denied=denied, region=region)
-    for region in [
-        "us-east-1",
-        "us-east-2",
-        "us-west-2",
-        "eu-west-1",
-        "eu-central-1",
-        "ap-southeast-1",
-        "ap-northeast-1",
-        "sa-east-1",
-    ]:
+    for region in ALL_REGIONS:
         allowed = region in {"eu-west-1", "us-east-1"}
         call(
             k0,
@@ -199,9 +216,35 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
         req={"userName": alice.name},
         resp={"accessKey": {"accessKeyId": k1, "status": "Active", "userName": alice.name, "createDate": iso(t)}},
     )
+    label.created_access_keys.append(k1)
     alice_k1 = alice.with_key(k1)
     call(alice_k1, "sts.amazonaws.com", "GetCallerIdentity")
-    call(alice_k1, "iam.amazonaws.com", "AttachUserPolicy", req={"userName": victim.name, "policyArn": ADMIN_POLICY})
+    # The leaked user may assume the admin role (its trust policy trusts the whole account).
+    step()
+    ar_ev, admin = w.assume_role(t, k0, w.admin_role, "legacy-deploy", ip=ip1, ua=UA_KALI)
+    r.add(ar_ev)
+    label.role_sessions.append(
+        {"access_key": admin.key, "arn": admin.arn, "role": w.admin_role.arn, "session": "legacy-deploy"}
+    )
+    call(admin, "sts.amazonaws.com", "GetCallerIdentity")
+    trust = (
+        '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["arn:aws:iam::'
+        + ACCOUNT_ID
+        + ':root","arn:aws:iam::'
+        + EXTERNAL_ACCOUNT
+        + ':root"]},"Action":"sts:AssumeRole"}]}'
+    )
+    ev = call(
+        admin,
+        "iam.amazonaws.com",
+        "UpdateAssumeRolePolicy",
+        req={"roleName": w.admin_role.name, "policyDocument": trust},
+    )
+    label.privilege_changes.append(ev["eventID"])
+    ev = call(
+        alice_k1, "iam.amazonaws.com", "AttachUserPolicy", req={"userName": victim.name, "policyArn": ADMIN_POLICY}
+    )
+    label.privilege_changes.append(ev["eventID"])
     fn = "sys-maintenance-update"
     fn_arn = f"arn:aws:lambda:{HOME_REGION}:{ACCOUNT_ID}:function:{fn}"
     call(k0, "iam.amazonaws.com", "GetRole", req={"roleName": w.lambda_admin_role.name})
@@ -240,7 +283,10 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
     )
     r.add(lam_ev)
     lam_ip = "192.0.2.210"
-    r.add(
+    label.role_sessions.append(
+        {"access_key": lam_sess.key, "arn": lam_sess.arn, "role": w.lambda_admin_role.arn, "session": fn}
+    )
+    lam = r.add(
         w.call(
             step(),
             lam_sess,
@@ -256,6 +302,7 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
             },
         )
     )
+    label.privilege_changes.append(lam["eventID"])
     label.created_identities.append(f"arn:aws:sts::{ACCOUNT_ID}:assumed-role/{w.lambda_admin_role.name}/{fn}")
 
     # --- persistence: a backdoor user with a password and two keys
@@ -263,6 +310,7 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
     step((90, 240))
     backdoor = IAMUser("backup-svc-2", ids.unique_id("AIDA"))
     label.created_identities.append(backdoor.arn)
+    label.created_users.append(backdoor.name)
     call(
         alice_k1,
         "iam.amazonaws.com",
@@ -278,7 +326,10 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
             }
         },
     )
-    call(alice_k1, "iam.amazonaws.com", "AttachUserPolicy", req={"userName": backdoor.name, "policyArn": ADMIN_POLICY})
+    ev = call(
+        alice_k1, "iam.amazonaws.com", "AttachUserPolicy", req={"userName": backdoor.name, "policyArn": ADMIN_POLICY}
+    )
+    label.privilege_changes.append(ev["eventID"])
     call(
         alice_k1,
         "iam.amazonaws.com",
@@ -297,6 +348,7 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
         )
         backdoor.keys.append(k)
         label.access_keys.append(k)
+        label.created_access_keys.append(k)
     k2c = backdoor.with_key(k2)
 
     # --- exfiltration from a second VPS address with the backdoor key
@@ -564,6 +616,7 @@ def root_no_mfa(w: World) -> tuple[list[Event], Label]:
     r.phase = "persistence"
     user = IAMUser("support-temp", ids.unique_id("AIDA"))
     label.created_identities.append(user.arn)
+    label.created_users.append(user.name)
     call(
         "iam.amazonaws.com",
         "CreateUser",
@@ -578,7 +631,8 @@ def root_no_mfa(w: World) -> tuple[list[Event], Label]:
             }
         },
     )
-    call("iam.amazonaws.com", "AttachUserPolicy", req={"userName": user.name, "policyArn": ADMIN_POLICY})
+    ev = call("iam.amazonaws.com", "AttachUserPolicy", req={"userName": user.name, "policyArn": ADMIN_POLICY})
+    label.privilege_changes.append(ev["eventID"])
     call(
         "iam.amazonaws.com",
         "CreateLoginProfile",
@@ -587,6 +641,7 @@ def root_no_mfa(w: World) -> tuple[list[Event], Label]:
     )
     key = ids.access_key()
     label.access_keys.append(key)
+    label.created_access_keys.append(key)
     call(
         "iam.amazonaws.com",
         "CreateAccessKey",

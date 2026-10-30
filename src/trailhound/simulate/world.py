@@ -40,6 +40,7 @@ from .model import (
 )
 
 Event = dict[str, Any]
+LEAKED_KEY_ID = "AKIAIOSFODNN7EXAMPLE"
 HOME_REGION = "eu-west-1"
 REGIONS = ["eu-west-1", "us-east-1"]
 SENSITIVE_BUCKET = "acme-finance-reports"
@@ -201,7 +202,8 @@ class World:
         self.bob = user("bob")
         self.carol = user("carol", 0)
         self.dave = user("dave")
-        self.legacy = user("svc-legacy-deploy")
+        # The leaked key uses AWS's documentation example ID, so nobody mistakes it for a real one.
+        self.legacy = IAMUser("svc-legacy-deploy", ids.unique_id("AIDA"), [LEAKED_KEY_ID])
         self.reporting = user("svc-reporting")
         self.people = [
             Person(
@@ -221,6 +223,7 @@ class World:
         self.gha_role = role("GitHubActionsDeployRole")
         self.webapp_role = role("WebAppInstanceRole")
         self.lambda_admin_role = role("LambdaMaintenanceRole")
+        self.admin_role = role("AcmeAdminRole")
         self.orders_role = role("OrdersFunctionRole")
         self.config_role = role("AWSServiceRoleForConfig", "/aws-service-role/config.amazonaws.com/")
         self.instances = [

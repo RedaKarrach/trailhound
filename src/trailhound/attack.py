@@ -12,6 +12,7 @@ TECHNIQUES: dict[str, tuple[str, list[str]]] = {
     "T1580": ("Cloud Infrastructure Discovery", ["discovery"]),
     "T1526": ("Cloud Service Discovery", ["discovery"]),
     "T1619": ("Cloud Storage Object Discovery", ["discovery"]),
+    "T1098": ("Account Manipulation", ["persistence", "privilege-escalation"]),
     "T1098.001": ("Account Manipulation: Additional Cloud Credentials", ["persistence", "privilege-escalation"]),
     "T1098.003": ("Account Manipulation: Additional Cloud Roles", ["persistence", "privilege-escalation"]),
     "T1136.003": ("Create Account: Cloud Account", ["persistence"]),
