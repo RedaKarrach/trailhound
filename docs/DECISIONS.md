@@ -131,9 +131,10 @@ Choices made while building TrailHound, with the reason for each. Newest last.
     pinned by a test.
 39. **Terminal output of `investigate` is a summary** (trail, top findings, first 12 revoke items, logging
     tampering, report path) so it fits one screen in the demo GIF; `--full` prints everything.
-40. **Demo GIFs.** The report GIF is recorded locally with Playwright and converted with ffmpeg 8.1 (palette,
-    880 px, 8 fps, 4.2 MB). VHS 0.12.1 and ttyd 1.7.7 were installed on the Windows build machine, but VHS could
+40. **Demo GIFs.** The report GIF is recorded with Playwright and converted with ffmpeg (palette, 880 px, 8 fps);
+    it was first produced locally (ffmpeg 8.1, 4.2 MB) to tune size and pacing. VHS 0.12.1 and ttyd 1.7.7 were installed on the Windows build machine, but VHS could
     not run the tape there: Windows' process search resolves `bash` to the WSL stub before Git Bash, and with
     PowerShell as the shell VHS hung waiting for the prompt. The terminal GIF is therefore rendered from the
     committed `docs/demo.tape` by the manual `demo-gifs` workflow (charmbracelet/vhs-action on ubuntu-latest)
-    and the resulting artifact is committed. asciinema + agg was not needed as a fallback.
+    and the resulting artifact is committed. Both committed GIFs come from that workflow's run 41118158540
+    (demo.gif 0.6 MB / 19 s, report.gif 4.7 MB). asciinema + agg was not needed as a fallback.
