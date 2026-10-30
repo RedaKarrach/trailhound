@@ -129,13 +129,13 @@ footer { padding: 30px 0 50px; color: var(--faint); font-size: 13px; border-top:
 
 <section id="try">
   <h2>Try it</h2>
-  <p class="sub">Python 3.12+. The demo data is synthetic, so you can run all of this without an AWS account.</p>
+  <p class="sub">Python 3.12+. Three commands, about a minute, no AWS account: the demo data is synthetic.</p>
   <div class="cmds">
     <div><div><pre>pip install git+https://github.com/RedaKarrach/trailhound</pre><p>Install (or <code>uv tool install</code> the same URL).</p></div></div>
-    <div><div><pre>trailhound simulate logs/</pre><p>Make a week of realistic CloudTrail logs with three hidden attacks. Skip this with your own logs.</p></div></div>
-    <div><div><pre>trailhound ingest logs/ --db case.duckdb</pre><p>Load the files. Works with S3 exports, event-history downloads and JSON Lines.</p></div></div>
-    <div><div><pre>trailhound report --db case.duckdb --access-key AKIA... --html report.html</pre><p>Investigate the key and write the report. <code>--principal</code> and <code>--ip</code> work too.</p></div></div>
+    <div><div><pre>trailhound simulate</pre><p>Make a week of realistic CloudTrail logs for a fictional company, with three hidden attacks, and load them into a local case.</p></div></div>
+    <div><div><pre>trailhound investigate --access-key AKIAIOSFODNN7EXAMPLE</pre><p>Follow the leaked key: pivots, findings, the revoke list, and the path of the HTML report.</p></div></div>
   </div>
+  <p class="sub" style="margin-top:16px">Your own logs: <code>trailhound ingest path/to/logs/</code> first. No logs at hand but read-only AWS access: add <code>--live</code> to fetch them with your own credentials.</p>
   <p style="margin-top:26px"><a class="btn" href="report.html">Open the demo report</a> &nbsp; <a class="btn ghost" href="https://github.com/RedaKarrach/trailhound">Source on GitHub</a></p>
 </section>
 

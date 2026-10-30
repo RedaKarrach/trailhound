@@ -162,6 +162,10 @@ label { font-size: 13px; }
 .tasks li.task:has(input:checked) .txt { text-decoration: line-through; color: var(--faint); }
 .tasks code { font-family: var(--code-font); display: block; margin-top: 5px; background: var(--code); padding: 5px 8px; white-space: pre-wrap; word-break: break-all; font-size: 11.5px; }
 .tasks li.phase { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--blaze); padding: 22px 0 6px; }
+.conf { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.conf.high { color: var(--ink); } .conf.medium { color: var(--med); } .conf.low { color: var(--faint); }
+code.cmd { display: block; background: var(--code); padding: 4px 8px; white-space: pre-wrap; word-break: break-all; font-size: 11px; }
+.warnline { border-left-color: var(--crit); background: color-mix(in srgb, var(--crit) 10%, transparent); }
 footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: var(--faint); }
 
 @media (max-width: 980px) {
@@ -202,6 +206,8 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
     <li><a href="#graph-sec">Attack path</a></li>
     <li><a href="#findings">Findings</a></li>
     {% if inv %}<li><a href="#scope">Blast radius</a></li>{% endif %}
+    {% if inv %}<li><a href="#revoke">Revoke list</a></li>{% endif %}
+    <li><a href="#logging">Logging gaps</a></li>
     <li><a href="#iocs">Indicators</a></li>
     <li><a href="#checklist">Response</a></li>
   </ol>
@@ -218,6 +224,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
   </div>
   <div class="stamp" style="--stamp: {{ stampc }}"><small>verdict (heuristic)</small>{{ d.verdict }}</div>
   {% if d.note %}<p class="note">{{ d.note }}</p>{% endif %}
+  {% if d.logging.tampering or d.logging.gaps %}<p class="note warnline"><b>Logging was tampered with or has gaps.</b> {{ d.logging.tampering | length }} change(s) to CloudTrail, {{ d.logging.gaps | length }} unexplained silence(s). Activity after them may be missing from these logs. <a href="#logging">Details</a></p>{% endif %}
   <div class="figures">
     {% if inv %}{% set s = inv.summary %}
     <div class="fig"><b>{{ s.events }}</b><span>events in scope</span></div>
@@ -225,6 +232,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
     <div class="fig"><b>{{ s.leads }}</b><span>identities followed</span></div>
     <div class="fig"><b>{{ s.access_keys }}</b><span>access keys</span></div>
     <div class="fig"><b>{{ s.source_ips }}</b><span>source IPs</span></div>
+    <div class="fig"><b class="high">{{ s.revoke_items }}</b><span>things to revoke</span></div>
     {% endif %}
     <div class="fig"><b class="crit">{{ d.summary.by_severity.critical }}</b><span>critical</span></div>
     <div class="fig"><b class="high">{{ d.summary.by_severity.high }}</b><span>high</span></div>
@@ -256,7 +264,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
 </section>
 
 <section id="graph-sec">
-  <div class="sh"><span class="no">04</span><h2>Attack path</h2><p>{% if inv %}Who did what to which resource. Orange dashed edges are the trail: credentials and identities created or issued during the incident.{% else %}Run with --access-key, --principal or --ip to draw an attack path.{% endif %}</p></div>
+  <div class="sh"><span class="no">04</span><h2>Attack path</h2><p>{% if inv %}Who did what to which resource. Orange edges are the trail: credentials and identities created or issued during the incident; purple edges are privilege changes. Line style shows confidence.{% else %}Run with --access-key, --principal or --ip to draw an attack path.{% endif %}</p></div>
   {% if inv %}
   <div class="legend">
     <span><i class="sw" style="background:var(--n-ip);transform:rotate(45deg)"></i>IP address</span>
@@ -264,6 +272,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
     <span><i class="sw" style="background:var(--n-id);border-radius:50%"></i>identity</span>
     <span><i class="sw" style="background:var(--n-res)"></i>resource / service</span>
     <span class="ok">— succeeded</span><span class="fail">— only denied</span>
+    <span>confidence: solid high · dashed medium · dotted low (IP + user agent only, never merged)</span>
   </div>
   <div class="controls"><button type="button" id="g-fit">Fit</button><button type="button" id="g-layout">Re-layout</button><span class="muted mono" id="g-status"></span></div>
   <div class="canvas"><div id="graph"></div><div id="g-detail" class="detail"><span class="muted">Select a node or an edge to see the actions behind it.</span></div></div>
@@ -288,9 +297,17 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
 <section id="scope">
   <div class="sh"><span class="no">06</span><h2>Blast radius</h2><p>Everything the subject did, and everything it created that then acted on its own.</p></div>
   <h3>Identities followed</h3>
-  <div class="tablewrap"><table><tr><th>Depth</th><th>Lead</th><th>How we got here</th><th>Events</th><th>Denied</th><th>First</th><th>Last</th></tr>
-  {% for l in inv.leads %}<tr><td class="mono">{{ l.depth }}</td><td class="mono">{{ l.lead }}</td><td>{{ l.via }}</td><td class="mono">{{ l.event_count }}</td><td class="mono {{ 'fail' if l.failed_count else '' }}">{{ l.failed_count }}</td><td class="mono">{{ (l.first_seen or "")[:19] | replace("T", " ") }}</td><td class="mono">{{ (l.last_seen or "")[:19] | replace("T", " ") }}</td></tr>{% endfor %}
+  <div class="tablewrap"><table><tr><th>Depth</th><th>Lead</th><th>How we got here</th><th>Confidence</th><th>Events</th><th>Denied</th><th>First</th><th>Last</th></tr>
+  {% for l in inv.leads %}<tr><td class="mono">{{ l.depth }}</td><td class="mono">{{ l.lead }}{% if l.session_name %}<br><span class="muted">session {{ l.session_name }}</span>{% endif %}</td><td>{{ l.via }}</td><td><span class="conf {{ l.confidence }}">{{ l.confidence }}</span></td><td class="mono">{{ l.event_count }}</td><td class="mono {{ 'fail' if l.failed_count else '' }}">{{ l.failed_count }}</td><td class="mono">{{ (l.first_seen or "")[:19] | replace("T", " ") }}</td><td class="mono">{{ (l.last_seen or "")[:19] | replace("T", " ") }}</td></tr>{% endfor %}
   </table></div>
+  {% if inv.correlated %}<h3>Weak correlation (listed, never merged)</h3>
+  <div class="tablewrap"><table><tr><th>Identity</th><th>Keys</th><th>Shared IP</th><th>User agent</th><th>Events</th><th>Confidence</th></tr>
+  {% for c in inv.correlated %}<tr><td class="mono">{{ c.actor }}</td><td class="mono">{{ c.access_keys | join(", ") }}</td><td class="mono">{{ c.source_ip }}</td><td class="mono">{{ c.user_agent[:60] }}</td><td class="mono">{{ c.events }}</td><td><span class="conf low">low</span></td></tr>{% endfor %}
+  </table></div>{% endif %}
+  {% if inv.privilege_changes %}<h3>Privilege changes</h3>
+  <div class="tablewrap"><table><tr><th>Change</th><th>Target</th><th>Policy</th><th>By</th><th>When</th></tr>
+  {% for p in inv.privilege_changes %}<tr><td class="mono">{{ p.event }}</td><td class="mono">{{ p.target_kind }} {{ p.target }}</td><td class="mono">{{ p.policy or "" }}</td><td class="mono">{{ p.by }}</td><td class="mono">{{ p.time[:19] | replace("T", " ") }}</td></tr>{% endfor %}
+  </table></div>{% endif %}
   {% if inv.skipped_leads %}<p class="note">Not followed (depth limit): {% for s in inv.skipped_leads %}<span class="pill">{{ s.lead }}</span>{% endfor %}</p>{% endif %}
   <h3>Created or changed (clean these up)</h3>
   <div class="tablewrap"><table><tr><th>What</th><th>Name</th><th>Event</th><th>When</th><th>By</th></tr>
@@ -315,8 +332,27 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
 </section>
 {% endif %}
 
+{% if inv %}
+<section id="revoke">
+  <div class="sh"><span class="no">07</span><h2>Revoke list</h2><p>Every key, role session, user and permission change that must be undone. Deleting only the leaked key would leave the rest working.</p></div>
+  <div class="tablewrap"><table><tr><th>#</th><th>What to undo</th><th>Confidence</th><th>Why</th><th>Command</th></tr>
+  {% for r in inv.revoke %}<tr><td class="mono">{{ loop.index }}</td><td>{{ r.action }}</td><td><span class="conf {{ r.confidence }}">{{ r.confidence }}</span></td><td class="muted">{{ r.why }}</td><td><code class="cmd">{{ r.command }}</code></td></tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+
+<section id="logging">
+  <div class="sh"><span class="no">{{ "08" if inv else "06" }}</span><h2>Logging gaps</h2><p>Changes to CloudTrail itself and unexplained silences in the log stream. Whatever happened after them may be missing.</p></div>
+  {% if d.logging.tampering or d.logging.gaps %}
+  <div class="tablewrap"><table><tr><th>Sev</th><th>What</th><th>When (UTC)</th><th>By</th></tr>
+  {% for f in d.logging.tampering %}<tr><td><span class="tag {{ f.severity }}">{{ f.severity[:4] }}</span></td><td>{{ f.title }}</td><td class="mono">{{ f.first_seen[:19] | replace("T", " ") }}</td><td class="mono">{{ f.group }}</td></tr>{% endfor %}
+  {% for f in d.logging.gaps %}<tr><td><span class="tag {{ f.severity }}">{{ f.severity[:4] }}</span></td><td>{{ f.title }}</td><td class="mono">{{ f.first_seen[:19] | replace("T", " ") }} to {{ f.last_seen[:19] | replace("T", " ") }}</td><td class="mono">account {{ f.group }}</td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No changes to CloudTrail and no unexplained gaps in the loaded logs.</p>{% endif %}
+</section>
+
 <section id="iocs">
-  <div class="sh"><span class="no">{{ "07" if inv else "06" }}</span><h2>Indicators</h2><p>IPs and keys from medium-or-worse findings{% if inv %} and from the blast radius{% endif %}. Hunt for them in other accounts and block what is not yours.</p></div>
+  <div class="sh"><span class="no">{{ "09" if inv else "07" }}</span><h2>Indicators</h2><p>IPs and keys from medium-or-worse findings{% if inv %} and from the blast radius{% endif %}. Hunt for them in other accounts and block what is not yours.</p></div>
   <div class="controls"><button type="button" id="ioc-copy">Copy all</button><span class="muted mono" id="ioc-status"></span></div>
   <div class="cols">
     <div><h3>IP addresses</h3>{% for i in d.iocs.ip %}<div class="ioc">{{ i.value }}</div>{% else %}<span class="muted">none</span>{% endfor %}</div>
@@ -327,7 +363,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
 </section>
 
 <section id="checklist">
-  <div class="sh"><span class="no">{{ "08" if inv else "07" }}</span><h2>Response</h2><p>Containment and remediation, generated from the findings and from what the attacker created. Ticks are kept in this browser only.</p></div>
+  <div class="sh"><span class="no">{{ "10" if inv else "08" }}</span><h2>Response</h2><p>Containment and remediation, generated from the findings and from what the attacker created. Ticks are kept in this browser only.</p></div>
   <ul class="tasks">
   {% set ns = namespace(phase="") %}
   {% for item in d.checklist %}
@@ -468,7 +504,13 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
         'curve-style': 'bezier', 'label': 'data(label)', 'font-family': 'Inter, system-ui, sans-serif', 'font-size': 6.5, 'color': css('--faint'), 'text-rotation': 'autorotate'}},
       {selector: 'edge[kind="action"][success>0]', style: {'line-color': css('--ok'), 'target-arrow-color': css('--ok'), 'opacity': .75}},
       {selector: 'edge[kind="action"][success=0]', style: {'line-color': css('--fail'), 'target-arrow-color': css('--fail'), 'opacity': .75}},
+      {selector: 'edge[kind="privilege"]', style: {'line-color': css('--n-ip'), 'target-arrow-color': css('--n-ip'), 'width': 2.5, 'color': css('--n-ip'), 'font-size': 8}},
+      {selector: 'edge[kind="correlated"]', style: {'line-color': css('--faint'), 'target-arrow-color': css('--faint'), 'width': 1.5}},
+      {selector: 'node[?correlated]', style: {'opacity': .55, 'border-width': 1, 'border-style': 'dotted', 'border-color': css('--faint')}},
       {selector: 'edge[kind="pivot"]', style: {'line-style': 'dashed', 'width': 3, 'line-color': css('--blaze'), 'target-arrow-color': css('--blaze'), 'color': css('--blaze'), 'font-size': 8}},
+      {selector: 'edge[confidence="medium"]', style: {'line-style': 'dashed'}},
+      {selector: 'edge[confidence="low"]', style: {'line-style': 'dotted'}},
+      {selector: 'edge[kind="pivot"][confidence="high"]', style: {'line-style': 'solid'}},
       {selector: ':selected', style: {'overlay-color': css('--blaze'), 'overlay-opacity': 0.2}},
     ]);
   }
@@ -496,7 +538,7 @@ footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: va
       const d = evt.target.data();
       let html;
       if (evt.target.isEdge()) {
-        html = '<div class="kicker">' + esc(d.kind) + '</div><b>' + esc(d.source.replace(/^\w+:/, '')) + '</b><br>→ <b>' + esc(d.target.replace(/^\w+:/, '')) + '</b>' +
+        html = '<div class="kicker">' + esc(d.kind) + ' · ' + esc(d.confidence) + ' confidence</div><b>' + esc(d.source.replace(/^\w+:/, '')) + '</b><br>→ <b>' + esc(d.target.replace(/^\w+:/, '')) + '</b>' +
           '<p><span class="ok">' + d.success + ' ok</span> · <span class="fail">' + d.failed + ' denied</span><br><span class="mono muted">' + esc(d.first.slice(0, 19)) + ' → ' + esc(d.last.slice(0, 19)) + '</span></p>' +
           Object.entries(d.actions).map(([k, v]) => '<span class="pill">' + esc(k) + ' ×' + v + '</span>').join('');
       } else {

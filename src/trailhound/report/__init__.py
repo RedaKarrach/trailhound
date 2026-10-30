@@ -24,6 +24,9 @@ _INTERNAL = [
 ]
 
 
+SCHEMA_VERSION = "1.0"
+
+
 def _is_public_ip(value: str) -> bool:
     """Routable from the internet. RFC 5737 documentation ranges count as public: the simulator uses them."""
     try:
@@ -94,61 +97,13 @@ def checklist(findings: list[Finding], rules: dict[str, Rule], inv: dict[str, An
         if not any(i["text"] == text for i in items):
             items.append({"phase": phase, "text": text, "command": command})
 
-    created = inv["created"] if inv else []
-    keys = inv["access_keys"] if inv else []
-    for k in keys:
-        owner = next((c for c in created if c.get("type") == "access-key" and c.get("name") == k["value"]), None)
-        if k["value"].startswith("AKIA"):
-            user = (owner or {}).get("owner")
-            ident = next((o.get("identity_arn") for o in k.get("origin", [])[:1]), "") or ""
-            user = user or (ident.rsplit("/", 1)[-1] if ":user/" in ident else "<user>")
-            add(
-                "contain",
-                f"Deactivate access key {k['value']} (user {user}).",
-                f"aws iam update-access-key --user-name {user} --access-key-id {k['value']} --status Inactive",
-            )
-    for c in created:
-        if c["type"] == "iam-user":
-            add(
-                "contain",
-                f"Remove attacker-created IAM user {c['name']}: login profile, keys, policies, then the user.",
-                f"aws iam delete-login-profile --user-name {c['name']}; aws iam list-access-keys --user-name "
-                f"{c['name']}; aws iam delete-user --user-name {c['name']}",
-            )
-        elif c["type"] == "lambda-function":
-            add(
-                "contain",
-                f"Delete Lambda function {c['name']} created during the incident.",
-                f"aws lambda delete-function --function-name {c['name']}",
-            )
-        elif c["type"] == "policy-attachment":
-            target = c.get("target")
-            add(
-                "contain",
-                f"Detach {c['name']} from {target}.",
-                f"aws iam detach-user-policy --user-name {target} --policy-arn {c['name']}",
-            )
-        elif c["type"] == "inline-policy":
-            add(
-                "contain",
-                f"Delete inline policy {c['name']} from {c.get('target')}.",
-                f"aws iam delete-user-policy --user-name {c.get('target')} --policy-name {c['name']}",
-            )
-        elif c["type"] == "login-profile":
-            add(
-                "contain",
-                f"Remove the console password of {c['name']} unless its owner needs one.",
-                f"aws iam delete-login-profile --user-name {c['name']}",
-            )
-    roles = sorted(
-        {
-            i["value"].split(":assumed-role/", 1)[1].split("/", 1)[0]
-            for i in (inv["identities"] if inv else [])
-            if ":assumed-role/" in i["value"]
-        }
-    )
-    for r in roles:
-        add("contain", f"Revoke active sessions of role {r} (IAM console > Roles > {r} > Revoke active sessions).")
+    # The revoke list (one line per key, session, user and change to undo) comes first.
+    for r in inv["revoke"] if inv else []:
+        add(
+            "revoke",
+            r["action"] + (f" [{r['confidence']} confidence]" if r["confidence"] != "high" else ""),
+            r["command"],
+        )
     fired = {f.rule_id for f in findings}
     for rid in sorted(fired):
         rule = rules.get(rid)
@@ -168,7 +123,7 @@ def checklist(findings: list[Finding], rules: dict[str, Rule], inv: dict[str, An
         "Use an organization trail in a separate log-archive account and an SCP that denies StopLogging/DeleteTrail.",
     )
     add("lessons", "Enable GuardDuty in every region and route its findings to someone who reads them.")
-    order = {"contain": 0, "eradicate": 1, "review": 2, "recover": 3, "lessons": 4}
+    order = {"revoke": 0, "eradicate": 1, "review": 2, "recover": 3, "lessons": 4}
     items.sort(key=lambda i: order[i["phase"]])
     return items
 
@@ -258,7 +213,10 @@ def build(
         .hexdigest()[:6]
         .upper()
     )
+    gaps = [f for f in findings if f.rule_id == "TH-GAP"]
+    tampering = [f for f in findings if f.rule_id in {"TH-040", "TH-041", "TH-042"}]
     return {
+        "schema_version": SCHEMA_VERSION,
         "title": title,
         "case_id": case_id,
         "verdict": verdict,
@@ -281,6 +239,10 @@ def build(
         "iocs": iocs(scoped, inv_d),
         "checklist": checklist(scoped, by_rule, inv_d),
         "timeline": timeline_items(scoped, inv_d),
+        "logging": {
+            "tampering": [f.to_dict() for f in tampering],
+            "gaps": [f.to_dict() for f in gaps],
+        },
         "rules": {
             r.id: {"title": r.title, "references": r.references, "false_positives": r.false_positives} for r in rules
         },

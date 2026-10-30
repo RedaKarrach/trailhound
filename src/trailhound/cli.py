@@ -4,36 +4,48 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
+import duckdb
 import typer
+from rich import box
 from rich.console import Console
 from rich.table import Table
 
 from . import __version__
+from .case import DEFAULT_CASE, get_meta, open_case, set_meta
 from .detect.compiler import UnsupportedFeature
 from .detect.engine import Finding, load_findings, run_rules
-from .detect.rules import SEVERITIES, Rule, RuleError, load_rules, load_sigma
-from .ingest import connect, ingest, require_events
-from .investigate import DEFAULT_MAX_DEPTH, Investigation, Investigator, Lead, leads_from_args
+from .detect.rules import SEVERITIES, Rule, RuleError, load_rules, load_sigma, parse_duration
+from .ingest import ingest, require_events
+from .investigate import (
+    DEFAULT_CORRELATION_WINDOW,
+    DEFAULT_MAX_DEPTH,
+    Investigation,
+    Investigator,
+    Lead,
+    leads_from_args,
+)
 
 app = typer.Typer(
-    help="TrailHound: offline AWS CloudTrail forensic investigator. From a leaked key to a full blast-radius report.",
+    help="TrailHound: investigate AWS CloudTrail logs to show what an attacker did with a leaked access key.",
     no_args_is_help=True,
     add_completion=False,
     rich_markup_mode=None,
 )
-rules_app = typer.Typer(help="List and document detection rules.", no_args_is_help=True)
+rules_app = typer.Typer(help="List, test and document detection rules.", no_args_is_help=True)
 sigma_app = typer.Typer(help="Translate Sigma rules (logsource aws/cloudtrail).", no_args_is_help=True)
 app.add_typer(rules_app, name="rules")
 app.add_typer(sigma_app, name="sigma")
 console = Console(stderr=True)
 out = Console()
 
-DbOpt = Annotated[Path, typer.Option("--db", help="DuckDB database file holding the case.")]
+CaseOpt = Annotated[str, typer.Option("--case", "-c", help="Case name; stored under cases/<name>/.")]
+DbOpt = Annotated[Path | None, typer.Option("--db", help="Use this DuckDB file instead of the case's own.")]
 SEV_STYLE = {"critical": "bold red", "high": "red", "medium": "yellow", "low": "green", "info": "dim"}
+CONF_STYLE = {"high": "bold", "medium": "yellow", "low": "dim"}
 
 
 def _dt(value: str | None) -> datetime | None:
@@ -54,6 +66,19 @@ def _version(value: bool) -> None:
         raise typer.Exit()
 
 
+def _open(case: str, db: Path | None, *, need_events: bool = True) -> tuple[Path, duckdb.DuckDBPyConnection]:
+    try:
+        folder, con = open_case(case, db)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    if need_events:
+        try:
+            require_events(con)
+        except RuntimeError as exc:
+            raise _fail(f"{exc} (case {case!r})") from exc
+    return folder, con
+
+
 @app.callback()
 def main_cb(
     version: Annotated[
@@ -65,67 +90,68 @@ def main_cb(
 
 @app.command()
 def simulate(
-    out_dir: Annotated[Path, typer.Argument(help="Directory to write logs and ground_truth.json into.")],
+    out_dir: Annotated[Path | None, typer.Argument(help="Where to write logs (default: cases/<case>/logs).")] = None,
+    case: CaseOpt = DEFAULT_CASE,
     seed: Annotated[int, typer.Option(help="Random seed; same seed, same logs.")] = 42,
     days: Annotated[int, typer.Option(help="Days of baseline activity (scenarios need >= 6).")] = 7,
     start: Annotated[str, typer.Option(help="First day (UTC, ISO date).")] = "2026-10-05",
     scenarios: Annotated[str, typer.Option(help="Comma list of leaked-key,imds,root, or 'all' / 'none'.")] = "all",
     fmt: Annotated[str, typer.Option("--format", help="s3 | jsonl | json | event-history")] = "s3",
     target_events: Annotated[int | None, typer.Option(help="Pad with extra EC2 fleet traffic up to N events.")] = None,
+    load: Annotated[bool, typer.Option("--ingest/--no-ingest", help="Load the logs into the case.")] = True,
 ) -> None:
-    """Generate realistic CloudTrail logs with labelled attack scenarios."""
+    """Generate realistic CloudTrail logs with labelled attack scenarios (and load them into a case)."""
     from .simulate import SCENARIOS
     from .simulate import simulate as run_sim
 
-    chosen = (
-        list(SCENARIOS)
-        if scenarios == "all"
-        else []
-        if scenarios == "none"
-        else [s.strip() for s in scenarios.split(",") if s.strip()]
-    )
+    if scenarios == "all":
+        chosen = list(SCENARIOS)
+    elif scenarios == "none":
+        chosen = []
+    else:
+        chosen = [s.strip() for s in scenarios.split(",") if s.strip()]
     if chosen and days < 6:
         raise _fail("attack scenarios are placed on days 3-5; use --days 6 or more, or --scenarios none")
-    t0 = _dt(start + "T00:00:00+00:00")
-    assert t0 is not None
-    from datetime import UTC
-
+    t0 = datetime.fromisoformat(start).replace(tzinfo=UTC)
+    if out_dir is None:
+        folder, con = _open(case, None, need_events=False)
+        con.close()
+        out_dir = folder / "logs"
     try:
-        res = run_sim(
-            out_dir,
-            seed=seed,
-            start=t0.replace(tzinfo=UTC),
-            days=days,
-            scenarios=chosen,
-            fmt=fmt,
-            target_events=target_events,
-        )
+        res = run_sim(out_dir, seed=seed, start=t0, days=days, scenarios=chosen, fmt=fmt, target_events=target_events)
     except ValueError as exc:
         raise _fail(str(exc)) from exc
-    out.print(f"wrote {res.events:,} events in {res.files:,} file(s) to {out_dir} ({fmt})")
+    out.print(f"wrote {res.events:,} CloudTrail events in {res.files:,} file(s) to {out_dir} ({fmt})")
     for lab in res.labels:
-        out.print(
-            f"  scenario {lab.id}: {len(lab.event_ids)} events, {lab.start} -> {lab.end}, "
-            f"keys {', '.join(lab.access_keys) or '-'}"
-        )
-    out.print(f"ground truth: {res.ground_truth}")
+        keys = ", ".join(lab.access_keys[:1]) or "-"
+        out.print(f"  hidden attack: {lab.name} ({len(lab.event_ids)} events, {lab.start[:16]} UTC, key {keys})")
+    out.print(f"  ground truth: {res.ground_truth}")
+    if load:
+        folder, con = _open(case, None, need_events=False)
+        stats = ingest(con, [out_dir])
+        set_meta(con, "sources", [str(out_dir)])
+        out.print(f"loaded {stats.events:,} events into case {case!r} ({folder / 'case.duckdb'})")
+        if res.labels:
+            out.print("next: [bold]trailhound investigate --access-key AKIAIOSFODNN7EXAMPLE[/]")
 
 
 @app.command("ingest")
 def ingest_cmd(
     paths: Annotated[list[Path], typer.Argument(help="Files or directories (S3 export, event history, JSONL).")],
-    db: DbOpt = Path("trailhound.duckdb"),
-    append: Annotated[bool, typer.Option(help="Add to events already in the database.")] = False,
+    case: CaseOpt = DEFAULT_CASE,
+    db: DbOpt = None,
+    append: Annotated[bool, typer.Option(help="Add to the events already in the case.")] = False,
 ) -> None:
-    """Load CloudTrail logs into a DuckDB case file."""
-    con = connect(db)
+    """Load CloudTrail logs into a case."""
+    _, con = _open(case, db, need_events=False)
     try:
         stats = ingest(con, paths, append=append)
     except FileNotFoundError as exc:
         raise _fail(f"no such file or directory: {exc}") from exc
+    set_meta(con, "sources", [str(p) for p in paths])
     out.print(
         f"{stats.events:,} events ({stats.duplicates:,} duplicates dropped) from {stats.files:,} files "
-        f"in {stats.seconds:.1f}s -> {db}"
+        f"in {stats.seconds:.1f}s -> case {case!r}"
     )
     for fmt, n in stats.by_format.items():
         out.print(f"  {fmt}: {n} file(s)")
@@ -150,8 +176,8 @@ def _load_all_rules(rules: list[Path] | None, sigma: list[Path] | None, builtin:
     return loaded
 
 
-def _findings_table(findings: list[Finding], limit: int = 60) -> Table:
-    t = Table(title=f"Findings ({len(findings)})", expand=False)
+def _findings_table(findings: list[Finding], limit: int = 60, title: str = "Findings") -> Table:
+    t = Table(title=f"{title} ({len(findings)})", expand=False)
     for col in ("Severity", "Rule", "Finding", "ATT&CK", "Identity / group", "Events", "First seen (UTC)"):
         t.add_column(col, overflow="fold")
     for f in findings[:limit]:
@@ -168,22 +194,21 @@ def _findings_table(findings: list[Finding], limit: int = 60) -> Table:
 
 
 @app.command()
-def detect(
-    db: DbOpt = Path("trailhound.duckdb"),
+def hunt(
+    case: CaseOpt = DEFAULT_CASE,
+    db: DbOpt = None,
     rules: Annotated[list[Path] | None, typer.Option("--rules", help="Extra native rule files/dirs.")] = None,
     sigma: Annotated[list[Path] | None, typer.Option("--sigma", help="Sigma rule files/dirs to import.")] = None,
     no_builtin: Annotated[bool, typer.Option("--no-builtin", help="Skip the built-in rules.")] = False,
     min_severity: Annotated[str, typer.Option(help="Hide findings below this severity.")] = "info",
+    gap: Annotated[str, typer.Option(help="Smallest silence reported as a logging gap, e.g. 60m; 'off'.")] = "60m",
     json_out: Annotated[Path | None, typer.Option("--json", help="Write findings as JSON.")] = None,
 ) -> None:
-    """Run detection rules and store findings in the case file."""
-    con = connect(db)
-    try:
-        require_events(con)
-    except RuntimeError as exc:
-        raise _fail(str(exc)) from exc
+    """Run every detection rule over a case, without a known seed."""
+    _, con = _open(case, db)
     loaded = _load_all_rules(rules, sigma, builtin=not no_builtin)
-    run = run_rules(con, loaded)
+    gaps = None if gap == "off" else parse_duration(gap)
+    run = run_rules(con, loaded, gaps=gaps)
     for rid, err in run.errors.items():
         console.print(f"[red]rule {rid} failed:[/] {err}")
     floor = SEVERITIES.index(min_severity)
@@ -213,61 +238,113 @@ def _seeds(
             raise _fail(str(exc)) from exc
         leads += [lead for lead in h.leads if lead not in leads]
         notes += h.notes
-    if not leads:
-        raise _fail("give at least one of --access-key, --principal, --ip or --from-keyleak")
     return leads, notes
 
 
-def _ensure_findings(con: object, rules: list[Rule]) -> list[Finding]:
-    import duckdb
-
-    assert isinstance(con, duckdb.DuckDBPyConnection)
+def _ensure_findings(con: duckdb.DuckDBPyConnection, rules: list[Rule]) -> list[Finding]:
     row = con.execute("SELECT count(*) FROM information_schema.tables WHERE table_name = 'findings'").fetchone()
     if row and row[0]:
         return load_findings(con)
     return run_rules(con, rules).findings
 
 
-def _print_investigation(inv: Investigation) -> None:
-    d = inv.to_dict(max_events=0)
+def _print_investigation(inv: Investigation, d: dict[str, Any], *, full: bool = False) -> None:
+    """Terminal summary. The report has everything; this fits on one screen unless --full."""
     s = d["summary"]
+    out.print()
     out.print(
-        f"[bold]Blast radius[/] for {', '.join(d['seeds'])}: {s['events']} events "
-        f"({s['success']} ok, {s['failed']} denied), {s['first_seen']} -> {s['last_seen']}"
+        f"[bold]Blast radius[/] of {', '.join(d['seeds'])}: {s['events']} events "
+        f"({s['success']} succeeded, [red]{s['failed']} denied[/]), {s['first_seen'][:16]} -> {s['last_seen'][:16]}"
     )
-    t = Table(title="Identities followed")
-    for col in ("Depth", "Lead", "How we got here", "Events", "Denied"):
+    t = Table(title="Trail: identities followed", box=box.SIMPLE_HEAD, title_justify="left")
+    for col in ("Depth", "Identity", "How we got here", "Confidence", "Events", "Denied"):
         t.add_column(col, overflow="fold")
     for lr in d["leads"]:
-        t.add_row(str(lr["depth"]), lr["lead"], lr["via"], str(lr["event_count"]), str(lr["failed_count"]))
-    out.print(t)
-    t = Table(title="Actions")
-    for col in ("Action", "Total", "OK", "Denied", "First (UTC)"):
-        t.add_column(col)
-    for a in d["actions"]:
+        conf = lr["confidence"]
+        if lr["kind"] == "principal" and ":assumed-role/" in lr["value"]:
+            label = "role session " + lr["value"].split(":assumed-role/", 1)[1]
+        else:
+            label = lr["lead"] + (f" ({lr['session_name']})" if lr.get("session_name") else "")
         t.add_row(
-            f"{a['event_source'].split('.')[0]}:{a['event_name']}",
-            str(a["count"]),
-            str(a["success"]),
-            f"[red]{a['denied']}[/]" if a["denied"] else "0",
-            a["first"],
+            str(lr["depth"]),
+            label,
+            lr["via"],
+            f"[{CONF_STYLE[conf]}]{conf}[/]",
+            str(lr["event_count"]),
+            str(lr["failed_count"]),
         )
     out.print(t)
-    t = Table(title="Created or changed by these identities (clean these up)")
-    for col in ("Type", "Name", "Event", "When", "By"):
+    if d["correlated"]:
+        names = ", ".join(c["actor"].rsplit("/", 1)[-1] for c in d["correlated"][:5])
+        out.print(f"[dim]Weak correlation (same IP + user agent, low confidence, not merged): {names}[/]")
+    top = inv.findings if full else [f for f in inv.findings if f.severity in {"critical", "high"}][:8]
+    t = Table(title=f"Top findings ({len(top)} of {len(inv.findings)})", box=box.SIMPLE_HEAD, title_justify="left")
+    for col in ("Severity", "Finding", "ATT&CK", "First seen (UTC)"):
         t.add_column(col, overflow="fold")
-    for c in d["created"]:
-        t.add_row(c["type"], str(c.get("name")), c["event"], c["time"], c["by"])
+    for f in top:
+        t.add_row(
+            f"[{SEV_STYLE[f.severity]}]{f.severity}[/]",
+            f.title,
+            ", ".join(f.techniques),
+            f.first_seen.strftime("%m-%d %H:%M:%S"),
+        )
     out.print(t)
-    out.print("Source IPs: " + ", ".join(f"{r['value']} ({r['count']})" for r in d["source_ips"]))
-    out.print("Techniques: " + (", ".join(s["techniques"]) or "-"))
+    revoke = d["revoke"] if full else d["revoke"][:12]
+    t = Table(
+        title=f"Revoke list ({len(d['revoke'])} items): undo all of this, not just the leaked key",
+        box=box.SIMPLE_HEAD,
+        title_justify="left",
+    )
+    for col in ("#", "What", "Confidence"):
+        t.add_column(col, overflow="fold")
+    if full:
+        t.add_column("Command", overflow="fold")
+    for i, r in enumerate(revoke, 1):
+        row = [str(i), r["action"], r["confidence"]] + ([r["command"]] if full else [])
+        t.add_row(*row)
+    out.print(t)
+    if len(d["revoke"]) > len(revoke):
+        out.print(f"[dim]  +{len(d['revoke']) - len(revoke)} more; exact AWS CLI commands are in the report[/]")
+    if d["logging"]["events"] or d["logging"]["gaps"]:
+        tampering = ", ".join(f"{e['event']} {e['time'][11:19]}" for e in d["logging"]["events"])
+        gaps = f"; {len(d['logging']['gaps'])} unexplained gap(s)" if d["logging"]["gaps"] else ""
+        out.print(f"[bold red]Logging tampering:[/] {tampering}{gaps}")
+    out.print("ATT&CK: " + (", ".join(s["techniques"]) or "-"))
     if d["skipped_leads"]:
         out.print("[yellow]Not followed (depth limit):[/] " + ", ".join(x["lead"] for x in d["skipped_leads"]))
 
 
+def _write_reports(
+    con: duckdb.DuckDBPyConnection,
+    findings: list[Finding],
+    rules: list[Rule],
+    inv: Investigation | None,
+    *,
+    html: Path | None = None,
+    md: Path | None = None,
+    json_out: Path | None = None,
+    stix: Path | None = None,
+    title: str = "TrailHound investigation report",
+    note: str | None = None,
+) -> list[Path]:
+    from .report import build
+    from .report import render as rr
+    from .report import stix as st
+
+    data = build(con, findings, rules, inv, title=title, note=note)
+    written = []
+    for path, text in ((html, rr.html), (md, rr.markdown), (json_out, rr.to_json), (stix, st.dumps)):
+        if path:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text(data), encoding="utf-8")
+            written.append(path)
+    return written
+
+
 @app.command()
 def investigate(
-    db: DbOpt = Path("trailhound.duckdb"),
+    case: CaseOpt = DEFAULT_CASE,
+    db: DbOpt = None,
     access_key: Annotated[list[str] | None, typer.Option("--access-key", help="Access key ID to start from.")] = None,
     principal: Annotated[list[str] | None, typer.Option("--principal", help="IAM user name, ARN, or 'root'.")] = None,
     ip: Annotated[list[str] | None, typer.Option("--ip", help="Source IP address to start from.")] = None,
@@ -276,85 +353,128 @@ def investigate(
     depth: Annotated[int, typer.Option(help="How many pivots deep to follow.")] = DEFAULT_MAX_DEPTH,
     since: Annotated[str | None, typer.Option(help="Ignore events before this time (ISO).")] = None,
     until: Annotated[str | None, typer.Option(help="Ignore events after this time (ISO).")] = None,
-    json_out: Annotated[Path | None, typer.Option("--json", help="Write the investigation as JSON.")] = None,
+    correlation_window: Annotated[
+        str, typer.Option(help="Window for weak IP + user-agent correlation, e.g. 30m.")
+    ] = f"{int(DEFAULT_CORRELATION_WINDOW.total_seconds() // 60)}m",
+    live: Annotated[bool, typer.Option(help="Fetch events from AWS (LookupEvents) with your own credentials.")] = False,
+    profile: Annotated[str | None, typer.Option(help="AWS profile for --live (never the leaked key).")] = None,
+    regions: Annotated[str, typer.Option(help="--live: 'all' enabled regions or a comma list.")] = "all",
+    days: Annotated[int, typer.Option(help="--live: how many days back (max 90 for LookupEvents).")] = 90,
+    trail_bucket: Annotated[str | None, typer.Option(help="--live: also read s3://bucket/prefix trail files.")] = None,
+    report: Annotated[bool, typer.Option("--report/--no-report", help="Write report.html/.md/.json.")] = True,
+    json_out: Annotated[Path | None, typer.Option("--json", help="Also write the investigation as JSON here.")] = None,
+    full: Annotated[bool, typer.Option("--full", help="Print every finding and revoke command.")] = False,
 ) -> None:
-    """Blast radius of a key, principal or IP, following everything it created."""
-    con = connect(db)
-    try:
-        require_events(con)
-    except RuntimeError as exc:
-        raise _fail(str(exc)) from exc
+    """Blast radius of a key, principal or IP: follow every credential and identity it led to."""
     leads, notes = _seeds(access_key, principal, ip, from_keyleak, keyleak_ips)
+    if not leads:
+        raise _fail("give at least one of --access-key, --principal, --ip or --from-keyleak")
+    folder, con = _open(case, db, need_events=not live)
+    if live:
+        from .live import LiveError, LiveSource, fetch_for_investigation, session_for
+
+        try:
+            source = LiveSource(session_for(profile), regions=regions.split(","), days=days)
+            res = fetch_for_investigation(con, source, leads, max_depth=depth, trail_bucket=trail_bucket)
+        except LiveError as exc:
+            raise _fail(str(exc)) from exc
+        set_meta(
+            con,
+            "live",
+            {
+                "account": res.account,
+                "regions": res.regions,
+                "api_calls": res.api_calls,
+                "events": res.events,
+                "days": days,
+                "at": datetime.now(UTC).isoformat(),
+            },
+        )
+        out.print(
+            f"live: account {res.account}, {len(res.regions)} region(s), {res.api_calls} API calls, "
+            f"{res.events} events fetched in {res.rounds} round(s); cached in the case"
+        )
+        try:
+            require_events(con)
+        except RuntimeError as exc:
+            raise _fail("no events found for these identities in the lookback window") from exc
     for n in notes:
         console.print(f"[dim]{n}[/]")
-    findings = _ensure_findings(con, load_rules())
-    inv = Investigator(con, max_depth=depth, since=_dt(since), until=_dt(until), findings=findings).run(leads)
-    _print_investigation(inv)
+    rules = load_rules()
+    findings = _ensure_findings(con, rules)
+    window = timedelta(seconds=parse_duration(correlation_window))
+    inv = Investigator(
+        con, max_depth=depth, since=_dt(since), until=_dt(until), findings=findings, correlation_window=window
+    ).run(leads)
+    d = inv.to_dict()
+    _print_investigation(inv, d, full=full)
+    set_meta(con, "seeds", [[lead.kind, lead.value] for lead in leads])
     if json_out:
-        json_out.write_text(json.dumps(inv.to_dict(), indent=2, default=str), encoding="utf-8")
+        json_out.write_text(json.dumps(d, indent=2, default=str), encoding="utf-8")
         out.print(f"investigation written to {json_out}")
+    if report:
+        note = " ".join(notes) or None
+        written = _write_reports(
+            con,
+            findings,
+            rules,
+            inv,
+            html=folder / "report.html",
+            md=folder / "report.md",
+            json_out=folder / "report.json",
+            note=note,
+        )
+        out.print(f"\n[bold]Report:[/] {written[0].resolve()}")
 
 
 @app.command()
 def report(
-    db: DbOpt = Path("trailhound.duckdb"),
+    case: CaseOpt = DEFAULT_CASE,
+    db: DbOpt = None,
     access_key: Annotated[list[str] | None, typer.Option("--access-key")] = None,
     principal: Annotated[list[str] | None, typer.Option("--principal")] = None,
     ip: Annotated[list[str] | None, typer.Option("--ip")] = None,
     from_keyleak: Annotated[Path | None, typer.Option(help="keyleak investigate/sweep JSON to seed from.")] = None,
     keyleak_ips: Annotated[bool, typer.Option(help="Also seed keyleak's suspect IPs.")] = True,
     depth: Annotated[int, typer.Option()] = DEFAULT_MAX_DEPTH,
-    html: Annotated[Path | None, typer.Option(help="Write the interactive HTML report here.")] = None,
-    md: Annotated[Path | None, typer.Option(help="Write a Markdown report here.")] = None,
-    json_out: Annotated[Path | None, typer.Option("--json", help="Write the full report data as JSON.")] = None,
-    stix: Annotated[Path | None, typer.Option(help="Write a STIX 2.1 bundle here.")] = None,
+    html: Annotated[Path | None, typer.Option(help="HTML report (default: cases/<case>/report.html).")] = None,
+    md: Annotated[Path | None, typer.Option(help="Markdown report.")] = None,
+    json_out: Annotated[Path | None, typer.Option("--json", help="Report data as JSON (documented).")] = None,
+    stix: Annotated[Path | None, typer.Option(help="STIX 2.1 bundle.")] = None,
     title: Annotated[str, typer.Option()] = "TrailHound investigation report",
     note: Annotated[str | None, typer.Option(help="A line shown at the top of the report.")] = None,
 ) -> None:
-    """Write HTML / Markdown / JSON / STIX reports (with an investigation if seeds are given)."""
-    from .report import build
-    from .report import render as rr
-    from .report import stix as st
-
+    """Write HTML / Markdown / JSON / STIX reports. Without seeds, reuses the case's last investigation."""
+    folder, con = _open(case, db)
     if not any([html, md, json_out, stix]):
-        html = Path("trailhound-report.html")
-    con = connect(db)
-    try:
-        require_events(con)
-    except RuntimeError as exc:
-        raise _fail(str(exc)) from exc
+        html = folder / "report.html"
     rules = load_rules()
     findings = _ensure_findings(con, rules)
-    inv = None
-    if access_key or principal or ip or from_keyleak:
-        leads, notes = _seeds(access_key, principal, ip, from_keyleak, keyleak_ips)
-        note = " ".join([note or "", *notes]).strip() or None
-        inv = Investigator(con, max_depth=depth, findings=findings).run(leads)
-    data = build(con, findings, rules, inv, title=title, note=note)
-    for path, text in ((html, rr.html), (md, rr.markdown), (json_out, rr.to_json), (stix, st.dumps)):
-        if path:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text(data), encoding="utf-8")
-            out.print(f"wrote {path}")
+    leads, notes = _seeds(access_key, principal, ip, from_keyleak, keyleak_ips)
+    if not leads:
+        leads = [Lead(k, v) for k, v in (get_meta(con, "seeds") or [])]
+    inv = Investigator(con, max_depth=depth, findings=findings).run(leads) if leads else None
+    note = " ".join([note or "", *notes]).strip() or None
+    written = _write_reports(
+        con, findings, rules, inv, html=html, md=md, json_out=json_out, stix=stix, title=title, note=note
+    )
+    for p in written:
+        out.print(f"wrote {p}")
 
 
 @app.command()
 def sessions(
-    db: DbOpt = Path("trailhound.duckdb"),
+    case: CaseOpt = DEFAULT_CASE,
+    db: DbOpt = None,
     actor: Annotated[str | None, typer.Option(help="Only sessions whose actor contains this text.")] = None,
     limit: Annotated[int, typer.Option()] = 30,
 ) -> None:
     """Reconstructed sessions (actor + IP + user agent, split on 30-minute gaps)."""
-    con = connect(db)
-    try:
-        require_events(con)
-    except RuntimeError as exc:
-        raise _fail(str(exc)) from exc
+    _, con = _open(case, db)
     where, params = ("WHERE actor ILIKE ?", [f"%{actor}%"]) if actor else ("", [])
     rows = con.execute(
-        f"""SELECT session_id, principal_name, source_ip, started, ended, n_events, n_failed,
-                                  n_distinct_actions FROM sessions {where}
-                           ORDER BY n_failed DESC, n_events DESC LIMIT {int(limit)}""",
+        f"""SELECT session_id, principal_name, source_ip, started, ended, n_events, n_failed, n_distinct_actions
+            FROM sessions {where} ORDER BY n_failed DESC, n_events DESC LIMIT {int(limit)}""",
         params,
     ).fetchall()
     t = Table(title="Sessions")
@@ -388,6 +508,59 @@ def rules_list(
         kind = r.aggregate.type if r.aggregate else "match"
         t.add_row(r.id, f"[{SEV_STYLE[r.severity]}]{r.severity}[/]", r.title, ", ".join(r.attack), kind)
     out.print(t)
+
+
+@rules_app.command("test")
+def rules_test(
+    rules: Annotated[list[Path] | None, typer.Option("--rules", help="Extra rule files/dirs to test.")] = None,
+    seed: Annotated[int, typer.Option(help="Simulator seed.")] = 42,
+) -> None:
+    """Run every rule on simulated attacks and on the same week without attacks; report hits and noise."""
+    import tempfile
+
+    from .ingest import connect
+    from .simulate import simulate as run_sim
+
+    loaded = _load_all_rules(rules, None)
+    results: dict[str, dict[str, int]] = {r.id: {"tp": 0, "fp": 0, "fp_base": 0} for r in loaded}
+    missing: list[str] = []
+    errors: dict[str, str] = {}
+    with tempfile.TemporaryDirectory(prefix="trailhound-rules-") as td:
+        scenario_sets: list[tuple[str, tuple[str, ...]]] = [
+            ("attack", ("leaked-key", "imds", "root")),
+            ("baseline", ()),
+        ]
+        for label, scen in scenario_sets:
+            sim = run_sim(Path(td) / label, seed=seed, scenarios=scen)
+            con = connect()
+            ingest(con, [Path(td) / label])
+            run = run_rules(con, loaded, store=False, gaps=None)
+            errors.update(run.errors)
+            attack = {e for lab in sim.labels for e in lab.event_ids}
+            for f in run.findings:
+                if label == "baseline":
+                    results[f.rule_id]["fp_base"] += 1
+                else:
+                    results[f.rule_id]["tp" if attack.intersection(f.event_ids) else "fp"] += 1
+            for lab in sim.labels:
+                ids = set(lab.event_ids)
+                got = {t for f in run.findings if ids.intersection(f.event_ids) for t in f.techniques}
+                missing += [f"{lab.id}: {t}" for t in lab.expected_techniques if t not in got]
+            con.close()
+    t = Table(title=f"rules test (seed {seed})")
+    for col in ("Rule", "Severity", "Fires on attacks", "Other hits (attack week)", "Hits on baseline only"):
+        t.add_column(col)
+    for r in loaded:
+        res = results[r.id]
+        t.add_row(r.id, r.severity, str(res["tp"]), str(res["fp"]), str(res["fp_base"]))
+    out.print(t)
+    for rid, err in errors.items():
+        console.print(f"[red]{rid} failed:[/] {err}")
+    if missing:
+        console.print("[red]expected techniques not detected:[/] " + ", ".join(missing))
+    if errors or missing:
+        raise typer.Exit(1)
+    out.print("all rules compiled and ran; every scenario's expected ATT&CK techniques were detected")
 
 
 @rules_app.command("catalog")
@@ -437,9 +610,10 @@ def demo(
     out_dir: Annotated[Path, typer.Argument(help="Where to write the demo site.")] = Path("site"),
     seed: Annotated[int, typer.Option()] = 42,
 ) -> None:
-    """Simulate, ingest, detect, investigate the leaked key and write every report format."""
+    """Simulate, ingest, hunt, investigate the leaked key and write the demo site (landing page + report)."""
     import tempfile
 
+    from .ingest import connect
     from .report import build
     from .report import render as rr
     from .report import stix as st

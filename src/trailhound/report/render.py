@@ -158,12 +158,13 @@ def markdown(data: dict[str, Any], max_findings: int = 200) -> str:
             "",
         ]
         lines += _table(
-            ["Depth", "Lead", "How we got here", "Events", "Denied", "First", "Last"],
+            ["Depth", "Lead", "How we got here", "Confidence", "Events", "Denied", "First", "Last"],
             [
                 [
                     x["depth"],
                     f"`{x['lead']}`",
                     x["via"],
+                    x["confidence"],
                     x["event_count"],
                     x["failed_count"],
                     x["first_seen"],
@@ -209,7 +210,26 @@ def markdown(data: dict[str, Any], max_findings: int = 200) -> str:
                 for r in inv["access_keys"]
             ],
         )
+        lines += ["", "### Revoke list", "", "Undo all of these, not just the leaked key.", ""]
+        lines += _table(
+            ["#", "What", "Confidence", "Command"],
+            [[i, r["action"], r["confidence"], f"`{r['command']}`"] for i, r in enumerate(inv["revoke"], 1)],
+        )
+        if inv["correlated"]:
+            lines += ["", "### Weak correlation (low confidence, not merged)", ""]
+            lines += _table(
+                ["Identity", "Shared IP", "Events"],
+                [[f"`{c['actor']}`", c["source_ip"], c["events"]] for c in inv["correlated"]],
+            )
         lines += [""]
+    logging = data.get("logging") or {"tampering": [], "gaps": []}
+    lines += ["## Logging gaps", ""]
+    if logging["tampering"] or logging["gaps"]:
+        lines += [f"- {f['title']} at {f['first_seen']} ({f['group']})" for f in logging["tampering"]]
+        lines += [f"- {f['title']}: {f['first_seen']} to {f['last_seen']}" for f in logging["gaps"]]
+    else:
+        lines += ["No changes to CloudTrail and no unexplained gaps in the loaded logs."]
+    lines += [""]
     findings = data["findings"][:max_findings]
     lines += [f"## Findings ({len(data['findings'])})", ""]
     lines += _table(
