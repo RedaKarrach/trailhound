@@ -94,3 +94,46 @@ Choices made while building TrailHound, with the reason for each. Newest last.
 28. **Read-only handoff through keyleak's documented JSON** (`investigate --json`,
     `~/.keyleak/last_investigate.json`, `sweep --json`). keyleak is not modified. Details in
     docs/KEYLEAK_INTEGRATION.md.
+
+## Revision to the updated brief
+
+29. **The leaked key is `AKIAIOSFODNN7EXAMPLE`** (AWS's documentation example), fixed regardless of the seed,
+    so the README commands work as written. Everything else stays seeded.
+30. **Privilege escalation now includes AssumeRole into `AcmeAdminRole`**, whose session rewrites the role's
+    trust policy to trust an outside account (new rule TH-027, ATT&CK T1098). Recon runs DescribeInstances and
+    DescribeSecurityGroups in all 17 default regions.
+31. **Ground truth lists exactly what the pivot must find**: `created_access_keys`, `created_users`,
+    `role_sessions` (with role ARN and session name) and `privilege_changes` (event IDs). The tests check every
+    one of them for every scenario.
+32. **Pivot rules follow the brief exactly**, with one documented addition: CreateFunction passing a role
+    pivots to that role's session named after the function (medium confidence). Without it the Lambda-based
+    privilege escalation in scenario 1 would be invisible. Confidence: seed and logged credential issuance
+    (STS calls, CreateAccessKey) are high; identities the attacker created (CreateUser, Create/UpdateLoginProfile,
+    the Lambda session) are medium; IP + user-agent correlation is low and listed, never merged.
+33. **CreateLoginProfile now tracks the whole user** (including later ConsoleLogin events), as the brief asks,
+    instead of only its console activity.
+34. **Logging gaps**: CloudTrail changes are findings (TH-040/041/042), and `TH-GAP` reports a silence longer
+    than both 60 minutes and 20 times the account's median time between events. The relative threshold keeps
+    quiet accounts from flagging every night.
+35. **Cases** live in `cases/<name>/` (`TRAILHOUND_CASES` moves the root) with `case.duckdb`, the logs written by
+    `simulate` and the reports. `--db` still points at any DuckDB file. `investigate` remembers its seeds so
+    `report` can be re-run without them.
+36. **`detect` became `hunt`**, per the brief (the old name stays as a hidden alias). `rules test` runs every
+    rule on simulated attacks and on the identical week without them, and fails if a rule errors or a
+    scenario's expected technique is missed.
+37. **Live mode uses boto3 as an optional extra** (`pip install 'trailhound[live]'`). It refuses to start when
+    the credentials in use are one of the keys under investigation, enumerates enabled regions with
+    `ec2:DescribeRegions`, pages through `LookupEvents` with exponential backoff on throttling, re-fetches every
+    new key and user the pivot rules find, and caches everything in the case with a `fetch_log` table.
+    **It has been tested only with botocore Stubber** (real boto3 clients, stubbed responses); no run against a
+    real AWS account was made.
+38. **The JSON report has a version (`schema_version: "1.0"`)** and a field reference in docs/JSON_OUTPUT.md,
+    pinned by a test.
+39. **Terminal output of `investigate` is a summary** (trail, top findings, first 12 revoke items, logging
+    tampering, report path) so it fits one screen in the demo GIF; `--full` prints everything.
+40. **Demo GIFs.** The report GIF is recorded locally with Playwright and converted with ffmpeg 8.1 (palette,
+    880 px, 8 fps, 4.2 MB). VHS 0.12.1 and ttyd 1.7.7 were installed on the Windows build machine, but VHS could
+    not run the tape there: Windows' process search resolves `bash` to the WSL stub before Git Bash, and with
+    PowerShell as the shell VHS hung waiting for the prompt. The terminal GIF is therefore rendered from the
+    committed `docs/demo.tape` by the manual `demo-gifs` workflow (charmbracelet/vhs-action on ubuntu-latest)
+    and the resulting artifact is committed. asciinema + agg was not needed as a fallback.

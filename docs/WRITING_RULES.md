@@ -83,9 +83,9 @@ aggregate:
 
 ```bash
 trailhound rules list --rules my-rules/        # loads and validates
-trailhound simulate logs/ && trailhound ingest logs/ --db t.duckdb
-trailhound detect --db t.duckdb --rules my-rules/ --min-severity info
-python scripts/evaluate.py                     # TP / FP per rule against the simulator's labels
+trailhound rules test --rules my-rules/        # fires on the simulated attacks? noisy on the clean week?
+trailhound simulate --case rules-dev && trailhound hunt --case rules-dev --rules my-rules/
+python scripts/evaluate.py                     # TP / FP per rule over several seeds
 ```
 
 Add the expected behaviour to `tests/test_detection.py` when you add a built-in rule, and regenerate the

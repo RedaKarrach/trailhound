@@ -85,8 +85,9 @@ def main() -> None:
         "| --- | --- | --- | --- | --- | --- | --- |",
         *scen_rows,
         "",
-        "Events not covered are mostly individual recon calls that only count as part of a burst, and the "
-        "service-side AssumeRole made by Lambda for the attacker's function.",
+        "In the root scenario the uncovered events are the two failed sign-ins before the successful one: "
+        "TH-005 needs five failures to fire. The other scenarios are fully covered (single recon calls count "
+        "as part of a burst finding).",
         "",
         "## Rules",
         "",

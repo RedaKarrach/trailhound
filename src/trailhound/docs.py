@@ -20,6 +20,10 @@ def rule_catalog(rules: list[Rule]) -> str:
         + ", ".join(f"{s} {sum(1 for r in rules if r.severity == s)}" for s in reversed(SEVERITIES))
         + ".",
         "",
+        "Not in the YAML: `TH-GAP` (logging gap), built into the engine. It reports a silence longer than both "
+        "`hunt --gap` (default 60 minutes) and 20 times the account's median time between events, as a medium "
+        "finding mapped to T1562.008.",
+        "",
         "| ID | Severity | Title | ATT&CK | Type | File |",
         "| --- | --- | --- | --- | --- | --- |",
     ]

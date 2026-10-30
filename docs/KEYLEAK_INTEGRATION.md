@@ -47,20 +47,33 @@ keyleak contain AKIAIOSFODNN7EXAMPLE --confirm
 # 2. copy the trail's S3 prefix locally (any tool; this is the AWS CLI)
 aws s3 sync s3://my-trail-bucket/AWSLogs/111122223333/CloudTrail/ logs/
 
-# 3. TrailHound, offline
-trailhound ingest logs/ --db case.duckdb
-trailhound report --db case.duckdb --from-keyleak keyleak.json --html report.html
+# 3. TrailHound, offline: follows the trail and writes cases/incident/report.html
+trailhound ingest logs/ --case incident
+trailhound investigate --case incident --from-keyleak keyleak.json
 ```
 
 `--from-keyleak ~/.keyleak/last_investigate.json` works the same without the `--json` redirect, and
 `--from-keyleak ~/.keyleak/last_sweep.json` seeds from the users and keys `sweep` found.
+
+Without an S3 archive, TrailHound can fetch the same event history itself, read-only and with your own
+credentials: `trailhound investigate --from-keyleak keyleak.json --live --profile my-admin`.
+
+## Handoff back to keyleak and other tools
+
+`cases/<case>/report.json` (documented in [JSON_OUTPUT.md](JSON_OUTPUT.md)) has a `revoke` list: every key,
+role session, user and policy change to undo, with the AWS CLI command. Each attacker-created access key in it
+can be passed to `keyleak contain <KEY> --confirm`:
+
+```bash
+jq -r '.investigation.revoke[] | select(.kind == "access-key") | .target' cases/incident/report.json
+```
 
 ## Manual handoff
 
 If you do not use keyleak, the handoff is just the identifiers it would have passed:
 
 ```bash
-trailhound report --db case.duckdb --access-key AKIA... --access-key AKIA... --principal backup-svc --ip 203.0.113.66
+trailhound investigate --case incident --access-key AKIA... --access-key AKIA... --principal backup-svc --ip 203.0.113.66
 ```
 
 ## What is tested

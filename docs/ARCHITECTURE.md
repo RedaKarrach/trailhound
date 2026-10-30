@@ -1,7 +1,7 @@
 # Architecture
 
-TrailHound is a single Python package with no server. Everything happens in one DuckDB database (a file you
-choose, or memory).
+TrailHound is a single Python package with no server. Each investigation is a case: a folder under `cases/<name>/`
+holding one DuckDB database (events, credentials, sessions, findings, fetch log, metadata) and the reports.
 
 ```mermaid
 flowchart LR
@@ -11,6 +11,7 @@ flowchart LR
         JL[JSON Lines]
         SIM[trailhound simulate<br/>+ ground_truth.json]
         KL[keyleak JSON]
+        LIVE[AWS LookupEvents<br/>--live, read-only]
     end
     subgraph db[DuckDB case file]
         RAW[(raw records)] --> EV[(events<br/>normalised)]
@@ -18,6 +19,7 @@ flowchart LR
         EV --> SE[(sessions)]
         EV --> FI[(findings)]
     end
+    LIVE --> ING
     S3 --> ING[ingest]
     EH --> ING
     JL --> ING
@@ -25,7 +27,7 @@ flowchart LR
     ING --> RAW
     RULES[YAML rules] --> COMP[compiler<br/>Sigma-style to SQL]
     SIGMA[Sigma rules] --> COMP
-    COMP --> DET[detect]
+    COMP --> DET[hunt]
     EV --> DET --> FI
     KL --> INV[investigate<br/>recursive pivots]
     EV --> INV
@@ -51,7 +53,9 @@ flowchart LR
 | `detect/compiler.py` | Sigma-style `detection` blocks to SQL `WHERE` clauses. Field names map to columns or JSON paths. |
 | `detect/rules.py` | Rule model, YAML loader, Sigma import, validation. |
 | `detect/engine.py` | Runs rules: match, group, cluster by time gap, apply burst / new-value logic, store findings. |
-| `investigate.py` | Breadth-first pivoting from keys, users, principals or IPs; summaries (actions, resources, IPs, user agents, created things). |
+| `case.py` | Case folders, metadata (`case_meta`) and the live `fetch_log`. |
+| `live.py` | Live mode: own-credential guard, region enumeration, paginated LookupEvents with backoff, trail-bucket reader, re-fetch loop driven by the pivot rules. |
+| `investigate.py` | Breadth-first pivoting from keys, users, principals or IPs with confidence levels; weak IP + user-agent correlation; privilege changes; revoke list; summaries. |
 | `graph.py` | Cytoscape elements: IPs, keys, identities, resources; merged edges with counts, success/failure, first/last time; pivot edges. |
 | `report/` | `__init__.py` assembles one dict (summary, kill chain, findings, IOCs, checklist, timeline). `render.py` writes HTML (Jinja2), Markdown, JSON and the landing page; `stix.py` writes the STIX bundle. |
 | `keyleak.py` | Reads keyleak's JSON into investigation seeds. |
@@ -82,23 +86,24 @@ cluster is a finding with its event IDs, actors, IPs and keys.
 
 ```mermaid
 flowchart TD
-    A[seed: key / user / principal / IP] --> B[select its events]
-    B --> C{successful events that<br/>create or issue identities?}
-    C -- CreateAccessKey --> K[new key]
-    C -- CreateUser --> U[new user]
-    C -- CreateLoginProfile --> L[console activity of that user]
-    C -- AssumeRole / GetSessionToken --> T[temporary key]
-    C -- CreateFunction + role --> R[function role session]
+    A["seed: access key, user, principal or IP"] --> B["select its events"]
+    B --> C{"successful events that issue<br/>credentials or create identities?"}
+    C -- "AssumeRole*, GetSessionToken,<br/>GetFederationToken (high)" --> T["temporary key ASIA..<br/>role ARN + session name"]
+    C -- "CreateAccessKey (high)" --> K["new access key"]
+    C -- "CreateUser, Create/UpdateLoginProfile (medium)" --> U["that user, incl. ConsoleLogin"]
+    C -- "CreateFunction + role (medium)" --> R["function role session"]
+    T --> B
     K --> B
     U --> B
-    L --> B
-    T --> B
     R --> B
-    C -- nothing new or depth limit --> D[summaries, graph, report]
+    B --> P["privilege changes:<br/>policies, trust policy, groups (edges)"]
+    B --> W["other identities with the same<br/>IP + user agent (low, never merged)"]
+    C -- "nothing new or depth limit" --> D["revoke list, logging gaps, graph, report"]
 ```
 
-Pivoted leads are restricted to events after the pivot event, a visited set prevents loops and a depth
-limit (default 4) stops long chains; leads beyond it are listed as skipped.
+Pivoted leads only include events after the pivot event, a visited set prevents loops, and a depth limit
+(default 4) stops long chains; leads beyond it are listed as skipped. In live mode the same loop drives the
+fetching: every new access key or user is looked up with `LookupEvents` before the next round.
 
 ## Performance
 
