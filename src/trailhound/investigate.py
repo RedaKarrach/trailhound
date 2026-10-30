@@ -28,13 +28,14 @@ from .detect.engine import Finding
 from .identity import trace_origin
 from .resources import extract
 
-EVENT_COLUMNS = ("event_id, event_time, event_source, event_name, aws_region, source_ip, user_agent, ua_family, "
-                 "error_code, success, read_only, ui_type, actor, principal, principal_name, access_key_id, "
-                 "ui_user_name, recipient_account_id, CAST(request_parameters AS VARCHAR) AS request_parameters, "
-                 "CAST(response_elements AS VARCHAR) AS response_elements, "
-                 "CAST(resources AS VARCHAR) AS resources")
-STS_ISSUERS = {"AssumeRole", "AssumeRoleWithWebIdentity", "AssumeRoleWithSAML", "GetSessionToken",
-               "GetFederationToken"}
+EVENT_COLUMNS = (
+    "event_id, event_time, event_source, event_name, aws_region, source_ip, user_agent, ua_family, "
+    "error_code, success, read_only, ui_type, actor, principal, principal_name, access_key_id, "
+    "ui_user_name, recipient_account_id, CAST(request_parameters AS VARCHAR) AS request_parameters, "
+    "CAST(response_elements AS VARCHAR) AS response_elements, "
+    "CAST(resources AS VARCHAR) AS resources"
+)
+STS_ISSUERS = {"AssumeRole", "AssumeRoleWithWebIdentity", "AssumeRoleWithSAML", "GetSessionToken", "GetFederationToken"}
 DEFAULT_MAX_DEPTH = 4
 
 
@@ -45,8 +46,7 @@ class Lead:
 
     @property
     def label(self) -> str:
-        names = {"access_key": "key", "user": "user", "console": "console of", "principal": "principal",
-                 "ip": "ip"}
+        names = {"access_key": "key", "user": "user", "console": "console of", "principal": "principal", "ip": "ip"}
         return f"{names.get(self.kind, self.kind)} {self.value}"
 
 
@@ -66,10 +66,19 @@ class LeadResult:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "lead": self.lead.label, "kind": self.lead.kind, "value": self.lead.value, "depth": self.depth,
-            "via": self.via, "via_event_id": self.via_event_id, "parent": self.parent,
-            "since": _iso(self.since), "event_count": self.event_count, "failed_count": self.failed_count,
-            "first_seen": _iso(self.first_seen), "last_seen": _iso(self.last_seen), "pivots": self.pivots,
+            "lead": self.lead.label,
+            "kind": self.lead.kind,
+            "value": self.lead.value,
+            "depth": self.depth,
+            "via": self.via,
+            "via_event_id": self.via_event_id,
+            "parent": self.parent,
+            "since": _iso(self.since),
+            "event_count": self.event_count,
+            "failed_count": self.failed_count,
+            "first_seen": _iso(self.first_seen),
+            "last_seen": _iso(self.last_seen),
+            "pivots": self.pivots,
         }
 
 
@@ -110,9 +119,19 @@ class Investigation:
         agg: dict[tuple[str, str], dict[str, Any]] = {}
         for e in self.events:
             k = (e["event_source"], e["event_name"])
-            a = agg.setdefault(k, {"event_source": k[0], "event_name": k[1], "count": 0, "success": 0,
-                                   "denied": 0, "errors": Counter(), "first": e["event_time"],
-                                   "last": e["event_time"]})
+            a = agg.setdefault(
+                k,
+                {
+                    "event_source": k[0],
+                    "event_name": k[1],
+                    "count": 0,
+                    "success": 0,
+                    "denied": 0,
+                    "errors": Counter(),
+                    "first": e["event_time"],
+                    "last": e["event_time"],
+                },
+            )
             a["count"] += 1
             if e["success"]:
                 a["success"] += 1
@@ -133,9 +152,18 @@ class Investigation:
             if e["event_name"] == "GetObject" and e["success"]:
                 objects[str((_json(e["request_parameters"]) or {}).get("bucketName"))] += 1
             for rtype, name in extract(e["event_source"], e["request_parameters"], e["resources"]):
-                r = agg.setdefault((rtype, name), {"type": rtype, "name": name, "actions": Counter(),
-                                                   "success": 0, "denied": 0, "first": e["event_time"],
-                                                   "last": e["event_time"]})
+                r = agg.setdefault(
+                    (rtype, name),
+                    {
+                        "type": rtype,
+                        "name": name,
+                        "actions": Counter(),
+                        "success": 0,
+                        "denied": 0,
+                        "first": e["event_time"],
+                        "last": e["event_time"],
+                    },
+                )
                 r["actions"][e["event_name"]] += 1
                 r["success" if e["success"] else "denied"] += 1
                 r["first"] = min(r["first"], e["event_time"])
@@ -143,22 +171,32 @@ class Investigation:
         out = []
         for r in sorted(agg.values(), key=lambda x: (x["type"], x["name"])):
             read = objects[r["name"]] if r["type"] == "s3-bucket" else 0
-            out.append({**r, "actions": dict(r["actions"]), "first": _iso(r["first"]), "last": _iso(r["last"]),
-                        "objects_read": read})
+            out.append(
+                {
+                    **r,
+                    "actions": dict(r["actions"]),
+                    "first": _iso(r["first"]),
+                    "last": _iso(r["last"]),
+                    "objects_read": read,
+                }
+            )
         return out
 
     def _counter(self, key: str) -> list[dict[str, Any]]:
         agg: dict[str, dict[str, Any]] = {}
         for e in self.events:
             v = e[key] or "-"
-            a = agg.setdefault(v, {"value": v, "count": 0, "failed": 0, "first": e["event_time"],
-                                   "last": e["event_time"]})
+            a = agg.setdefault(
+                v, {"value": v, "count": 0, "failed": 0, "first": e["event_time"], "last": e["event_time"]}
+            )
             a["count"] += 1
             a["failed"] += 0 if e["success"] else 1
             a["first"] = min(a["first"], e["event_time"])
             a["last"] = max(a["last"], e["event_time"])
-        return [{**a, "first": _iso(a["first"]), "last": _iso(a["last"])}
-                for a in sorted(agg.values(), key=lambda x: -x["count"])]
+        return [
+            {**a, "first": _iso(a["first"]), "last": _iso(a["last"])}
+            for a in sorted(agg.values(), key=lambda x: -x["count"])
+        ]
 
     def source_ips(self) -> list[dict[str, Any]]:
         return self._counter("source_ip")
@@ -188,7 +226,7 @@ class Investigation:
             if name == "CreateUser":
                 item = {"type": "iam-user", "name": req.get("userName")}
             elif name == "CreateAccessKey":
-                key = (resp.get("accessKey") or {})
+                key = resp.get("accessKey") or {}
                 item = {"type": "access-key", "name": key.get("accessKeyId"), "owner": key.get("userName")}
             elif name in {"CreateLoginProfile", "UpdateLoginProfile"}:
                 item = {"type": "login-profile", "name": req.get("userName")}
@@ -209,8 +247,7 @@ class Investigation:
             elif name == "DeletePublicAccessBlock":
                 item = {"type": "public-access-block-removed", "name": req.get("bucketName")}
             if item:
-                item.update({"event": name, "event_id": e["event_id"], "time": _iso(e["event_time"]),
-                             "by": e["actor"]})
+                item.update({"event": name, "event_id": e["event_id"], "time": _iso(e["event_time"]), "by": e["actor"]})
                 out.append(item)
         return out
 
@@ -225,11 +262,17 @@ class Investigation:
             "max_depth": self.max_depth,
             "window": [_iso(self.window[0]), _iso(self.window[1])],
             "summary": {
-                "events": len(self.events), "success": ok, "failed": len(self.events) - ok,
-                "first_seen": _iso(self.first_seen), "last_seen": _iso(self.last_seen),
-                "identities": len(self.identities()), "access_keys": len(self.access_keys()),
-                "source_ips": len(self.source_ips()), "leads": len(self.leads),
-                "findings": len(self.findings), "techniques": self.techniques(),
+                "events": len(self.events),
+                "success": ok,
+                "failed": len(self.events) - ok,
+                "first_seen": _iso(self.first_seen),
+                "last_seen": _iso(self.last_seen),
+                "identities": len(self.identities()),
+                "access_keys": len(self.access_keys()),
+                "source_ips": len(self.source_ips()),
+                "leads": len(self.leads),
+                "findings": len(self.findings),
+                "techniques": self.techniques(),
             },
             "leads": [lr.to_dict() for lr in self.leads],
             "skipped_leads": self.skipped,
@@ -249,17 +292,31 @@ class Investigation:
 
 def _event_out(e: dict[str, Any]) -> dict[str, Any]:
     return {
-        "event_id": e["event_id"], "time": _iso(e["event_time"]), "source": e["event_source"],
-        "name": e["event_name"], "region": e["aws_region"], "source_ip": e["source_ip"], "actor": e["actor"],
-        "access_key_id": e["access_key_id"], "success": e["success"], "error_code": e["error_code"],
-        "lead": e.get("_lead"), "request": _json(e["request_parameters"]),
+        "event_id": e["event_id"],
+        "time": _iso(e["event_time"]),
+        "source": e["event_source"],
+        "name": e["event_name"],
+        "region": e["aws_region"],
+        "source_ip": e["source_ip"],
+        "actor": e["actor"],
+        "access_key_id": e["access_key_id"],
+        "success": e["success"],
+        "error_code": e["error_code"],
+        "lead": e.get("_lead"),
+        "request": _json(e["request_parameters"]),
     }
 
 
 class Investigator:
-    def __init__(self, con: duckdb.DuckDBPyConnection, *, max_depth: int = DEFAULT_MAX_DEPTH,
-                 since: datetime | None = None, until: datetime | None = None,
-                 findings: list[Finding] | None = None) -> None:
+    def __init__(
+        self,
+        con: duckdb.DuckDBPyConnection,
+        *,
+        max_depth: int = DEFAULT_MAX_DEPTH,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        findings: list[Finding] | None = None,
+    ) -> None:
         self.con = con
         self.max_depth = max_depth
         self.since = since
@@ -272,8 +329,9 @@ class Investigator:
         if lead.kind == "user":
             return "ui_type = 'IAMUser' AND ui_user_name = ?", [lead.value]
         if lead.kind == "console":
-            return ("ui_type = 'IAMUser' AND ui_user_name = ? AND (event_name = 'ConsoleLogin' "
-                    "OR console_session = 'true')"), [lead.value]
+            return (
+                "ui_type = 'IAMUser' AND ui_user_name = ? AND (event_name = 'ConsoleLogin' OR console_session = 'true')"
+            ), [lead.value]
         if lead.kind == "principal":
             if lead.value == "root":
                 return "ui_type = 'Root'", []
@@ -291,8 +349,9 @@ class Investigator:
         if self.until is not None:
             where += " AND event_time <= ?"
             params.append(self.until)
-        cur = self.con.execute(f"SELECT {EVENT_COLUMNS} FROM events WHERE {where} ORDER BY event_time, event_id",
-                               params)
+        cur = self.con.execute(
+            f"SELECT {EVENT_COLUMNS} FROM events WHERE {where} ORDER BY event_time, event_id", params
+        )
         cols = [d[0] for d in cur.description]
         return [dict(zip(cols, row, strict=True)) for row in cur.fetchall()]
 
@@ -326,7 +385,8 @@ class Investigator:
     def run(self, seeds: list[Lead]) -> Investigation:
         inv = Investigation(seeds=[s.label for s in seeds], max_depth=self.max_depth, window=(self.since, self.until))
         queue: list[tuple[Lead, int, str, dict[str, Any] | None, str | None]] = [
-            (s, 0, "seed", None, None) for s in seeds]
+            (s, 0, "seed", None, None) for s in seeds
+        ]
         visited: set[Lead] = set()
         by_id: dict[str, dict[str, Any]] = {}
         while queue:
@@ -345,6 +405,7 @@ class Investigator:
                 if e["event_id"] not in by_id:
                     e["_lead"] = lead.label
                     by_id[e["event_id"]] = e
+            piv: list[tuple[Lead, str, dict[str, Any] | None]]
             if lead.kind == "ip":
                 keys = sorted({e["access_key_id"] for e in events if e["access_key_id"]})
                 piv = [(Lead("access_key", k), f"used from {lead.value}", None) for k in keys]
@@ -364,9 +425,12 @@ class Investigator:
         inv.findings = [f for f in self.all_findings if ids.intersection(f.event_ids)]
         for key in sorted({e["access_key_id"] for e in inv.events if e["access_key_id"]}):
             inv.origins[key] = [
-                {k: (_iso(v) if isinstance(v, datetime) else v) for k, v in c.items()
-                 if k in {"key_id", "kind", "identity_arn", "issued_by_event", "issued_by", "parent_key",
-                          "issued_at"}}
+                {
+                    k: (_iso(v) if isinstance(v, datetime) else v)
+                    for k, v in c.items()
+                    if k
+                    in {"key_id", "kind", "identity_arn", "issued_by_event", "issued_by", "parent_key", "issued_at"}
+                }
                 for c in trace_origin(self.con, key).chain
             ]
         return inv

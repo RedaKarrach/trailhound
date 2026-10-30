@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 TECHNIQUES: dict[str, tuple[str, list[str]]] = {
-    "T1078.004": ("Valid Accounts: Cloud Accounts",
-                  ["initial-access", "persistence", "privilege-escalation", "defense-evasion"]),
+    "T1078.004": (
+        "Valid Accounts: Cloud Accounts",
+        ["initial-access", "persistence", "privilege-escalation", "defense-evasion"],
+    ),
     "T1087.004": ("Account Discovery: Cloud Account", ["discovery"]),
     "T1069.003": ("Permission Groups Discovery: Cloud Groups", ["discovery"]),
     "T1580": ("Cloud Infrastructure Discovery", ["discovery"]),
@@ -23,15 +25,28 @@ TECHNIQUES: dict[str, tuple[str, list[str]]] = {
     "T1535": ("Unused/Unsupported Cloud Regions", ["defense-evasion"]),
     "T1552.005": ("Unsecured Credentials: Cloud Instance Metadata API", ["credential-access"]),
     "T1555.006": ("Credentials from Password Stores: Cloud Secrets Management Stores", ["credential-access"]),
-    "T1556.006": ("Modify Authentication Process: Multi-Factor Authentication",
-                  ["credential-access", "defense-evasion", "persistence"]),
+    "T1556.006": (
+        "Modify Authentication Process: Multi-Factor Authentication",
+        ["credential-access", "defense-evasion", "persistence"],
+    ),
     "T1110.001": ("Brute Force: Password Guessing", ["credential-access"]),
     "T1496.001": ("Resource Hijacking: Compute Hijacking", ["impact"]),
     "T1485": ("Data Destruction", ["impact"]),
 }
 
-TACTIC_ORDER = ["initial-access", "execution", "persistence", "privilege-escalation", "defense-evasion",
-                "credential-access", "discovery", "lateral-movement", "collection", "exfiltration", "impact"]
+TACTIC_ORDER = [
+    "initial-access",
+    "execution",
+    "persistence",
+    "privilege-escalation",
+    "defense-evasion",
+    "credential-access",
+    "discovery",
+    "lateral-movement",
+    "collection",
+    "exfiltration",
+    "impact",
+]
 
 
 def name(technique: str) -> str:

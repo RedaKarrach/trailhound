@@ -85,8 +85,19 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
             "deleted, but the organisation trail keeps recording, which is why the end of the attack is "
             "still visible."
         ),
-        expected_techniques=["T1078.004", "T1087.004", "T1580", "T1098.001", "T1098.003", "T1648",
-                             "T1136.003", "T1619", "T1530", "T1537", "T1562.008"],
+        expected_techniques=[
+            "T1078.004",
+            "T1087.004",
+            "T1580",
+            "T1098.001",
+            "T1098.003",
+            "T1648",
+            "T1136.003",
+            "T1619",
+            "T1530",
+            "T1537",
+            "T1562.008",
+        ],
     )
     r = Recorder(label)
     rng, ids = w.rng, w.ids
@@ -103,15 +114,24 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
         t += timedelta(seconds=rng.uniform(*seconds))
         return t
 
-    def call(actor: Actor, source: str, name: str, *, req: dict[str, Any] | None = None,
-             resp: dict[str, Any] | None = None, denied: str | None = None, region: str = "us-east-1",
-             ip: str = ip1) -> Event:
+    def call(
+        actor: Actor,
+        source: str,
+        name: str,
+        *,
+        req: dict[str, Any] | None = None,
+        resp: dict[str, Any] | None = None,
+        denied: str | None = None,
+        region: str = "us-east-1",
+        ip: str = ip1,
+    ) -> Event:
         err = None
         if denied:
             arn = actor.identity().get("arn", "")
             err = access_denied(arn, denied, ec2=source.startswith("ec2"))
-        return r.add(w.call(step(), actor, source, name, ip=ip, ua=UA_KALI, req=req, resp=resp, region=region,
-                            error=err))
+        return r.add(
+            w.call(step(), actor, source, name, ip=ip, ua=UA_KALI, req=req, resp=resp, region=region, error=err)
+        )
 
     # --- recon: who am I, what can I do, what is here
     r.phase = "recon"
@@ -121,12 +141,10 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
         ("iam.amazonaws.com", "ListRoles", None, "us-east-1"),
         ("iam.amazonaws.com", "ListAttachedUserPolicies", None, "us-east-1"),
         ("iam.amazonaws.com", "ListUserPolicies", None, "us-east-1"),
-        ("iam.amazonaws.com", "GetAccountAuthorizationDetails", "iam:GetAccountAuthorizationDetails",
-         "us-east-1"),
+        ("iam.amazonaws.com", "GetAccountAuthorizationDetails", "iam:GetAccountAuthorizationDetails", "us-east-1"),
         ("iam.amazonaws.com", "ListGroupsForUser", None, "us-east-1"),
         ("iam.amazonaws.com", "ListPolicies", None, "us-east-1"),
-        ("organizations.amazonaws.com", "DescribeOrganization", "organizations:DescribeOrganization",
-         "us-east-1"),
+        ("organizations.amazonaws.com", "DescribeOrganization", "organizations:DescribeOrganization", "us-east-1"),
         ("s3.amazonaws.com", "ListBuckets", None, "us-east-1"),
         ("lambda.amazonaws.com", "ListFunctions20150331", None, HOME_REGION),
         ("secretsmanager.amazonaws.com", "ListSecrets", "secretsmanager:ListSecrets", HOME_REGION),
@@ -140,13 +158,33 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
     for source, name, denied, region in recon:
         req = {"userName": victim.name} if "User" in name and name != "ListUsers" else None
         call(k0, source, name, req=req, denied=denied, region=region)
-    for region in ["us-east-1", "us-east-2", "us-west-2", "eu-west-1", "eu-central-1", "ap-southeast-1",
-                   "ap-northeast-1", "sa-east-1"]:
+    for region in [
+        "us-east-1",
+        "us-east-2",
+        "us-west-2",
+        "eu-west-1",
+        "eu-central-1",
+        "ap-southeast-1",
+        "ap-northeast-1",
+        "sa-east-1",
+    ]:
         allowed = region in {"eu-west-1", "us-east-1"}
-        call(k0, "ec2.amazonaws.com", "DescribeInstances", req={"instancesSet": {}, "filterSet": {}},
-             denied=None if allowed else "ec2:DescribeInstances", region=region)
-        call(k0, "ec2.amazonaws.com", "DescribeSecurityGroups", req={"securityGroupSet": {}, "filterSet": {}},
-             denied=None if allowed else "ec2:DescribeSecurityGroups", region=region)
+        call(
+            k0,
+            "ec2.amazonaws.com",
+            "DescribeInstances",
+            req={"instancesSet": {}, "filterSet": {}},
+            denied=None if allowed else "ec2:DescribeInstances",
+            region=region,
+        )
+        call(
+            k0,
+            "ec2.amazonaws.com",
+            "DescribeSecurityGroups",
+            req={"securityGroupSet": {}, "filterSet": {}},
+            denied=None if allowed else "ec2:DescribeSecurityGroups",
+            region=region,
+        )
 
     # --- privilege escalation
     r.phase = "privilege-escalation"
@@ -154,30 +192,70 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
     alice = w.alice
     k1 = ids.access_key()
     label.access_keys.append(k1)
-    call(k0, "iam.amazonaws.com", "CreateAccessKey", req={"userName": alice.name},
-         resp={"accessKey": {"accessKeyId": k1, "status": "Active", "userName": alice.name,
-                             "createDate": iso(t)}})
+    call(
+        k0,
+        "iam.amazonaws.com",
+        "CreateAccessKey",
+        req={"userName": alice.name},
+        resp={"accessKey": {"accessKeyId": k1, "status": "Active", "userName": alice.name, "createDate": iso(t)}},
+    )
     alice_k1 = alice.with_key(k1)
     call(alice_k1, "sts.amazonaws.com", "GetCallerIdentity")
     call(alice_k1, "iam.amazonaws.com", "AttachUserPolicy", req={"userName": victim.name, "policyArn": ADMIN_POLICY})
     fn = "sys-maintenance-update"
     fn_arn = f"arn:aws:lambda:{HOME_REGION}:{ACCOUNT_ID}:function:{fn}"
     call(k0, "iam.amazonaws.com", "GetRole", req={"roleName": w.lambda_admin_role.name})
-    call(k0, "lambda.amazonaws.com", "CreateFunction20150331", region=HOME_REGION,
-         req={"functionName": fn, "runtime": "python3.12", "role": w.lambda_admin_role.arn,
-              "handler": "lambda_function.lambda_handler", "code": {}, "timeout": 60, "publish": True},
-         resp={"functionName": fn, "functionArn": fn_arn, "runtime": "python3.12",
-               "role": w.lambda_admin_role.arn, "handler": "lambda_function.lambda_handler", "state": "Pending"})
+    call(
+        k0,
+        "lambda.amazonaws.com",
+        "CreateFunction20150331",
+        region=HOME_REGION,
+        req={
+            "functionName": fn,
+            "runtime": "python3.12",
+            "role": w.lambda_admin_role.arn,
+            "handler": "lambda_function.lambda_handler",
+            "code": {},
+            "timeout": 60,
+            "publish": True,
+        },
+        resp={
+            "functionName": fn,
+            "functionArn": fn_arn,
+            "runtime": "python3.12",
+            "role": w.lambda_admin_role.arn,
+            "handler": "lambda_function.lambda_handler",
+            "state": "Pending",
+        },
+    )
     # The function runs once (Invoke is a data event and not in this trail) and uses its role.
     step((20, 40))
-    lam_ev, lam_sess = w.assume_role(t, AWSService("lambda.amazonaws.com"), w.lambda_admin_role, fn,
-                                     ip="lambda.amazonaws.com", ua="lambda.amazonaws.com")
+    lam_ev, lam_sess = w.assume_role(
+        t,
+        AWSService("lambda.amazonaws.com"),
+        w.lambda_admin_role,
+        fn,
+        ip="lambda.amazonaws.com",
+        ua="lambda.amazonaws.com",
+    )
     r.add(lam_ev)
     lam_ip = "192.0.2.210"
-    r.add(w.call(step(), lam_sess, "iam.amazonaws.com", "PutUserPolicy", ip=lam_ip, ua=UA_STOLEN_BOTO,
-                 req={"userName": victim.name, "policyName": "maintenance",
-                      "policyDocument": '{"Version":"2012-10-17","Statement":[{"Effect":"Allow",'
-                                        '"Action":"*","Resource":"*"}]}'}))
+    r.add(
+        w.call(
+            step(),
+            lam_sess,
+            "iam.amazonaws.com",
+            "PutUserPolicy",
+            ip=lam_ip,
+            ua=UA_STOLEN_BOTO,
+            req={
+                "userName": victim.name,
+                "policyName": "maintenance",
+                "policyDocument": '{"Version":"2012-10-17","Statement":[{"Effect":"Allow",'
+                '"Action":"*","Resource":"*"}]}',
+            },
+        )
+    )
     label.created_identities.append(f"arn:aws:sts::{ACCOUNT_ID}:assumed-role/{w.lambda_admin_role.name}/{fn}")
 
     # --- persistence: a backdoor user with a password and two keys
@@ -185,19 +263,38 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
     step((90, 240))
     backdoor = IAMUser("backup-svc-2", ids.unique_id("AIDA"))
     label.created_identities.append(backdoor.arn)
-    call(alice_k1, "iam.amazonaws.com", "CreateUser", req={"userName": backdoor.name},
-         resp={"user": {"path": "/", "userName": backdoor.name, "userId": backdoor.principal_id,
-                        "arn": backdoor.arn, "createDate": iso(t)}})
-    call(alice_k1, "iam.amazonaws.com", "AttachUserPolicy", req={"userName": backdoor.name,
-                                                                 "policyArn": ADMIN_POLICY})
-    call(alice_k1, "iam.amazonaws.com", "CreateLoginProfile",
-         req={"userName": backdoor.name, "passwordResetRequired": False},
-         resp={"loginProfile": {"userName": backdoor.name, "createDate": iso(t), "passwordResetRequired": False}})
+    call(
+        alice_k1,
+        "iam.amazonaws.com",
+        "CreateUser",
+        req={"userName": backdoor.name},
+        resp={
+            "user": {
+                "path": "/",
+                "userName": backdoor.name,
+                "userId": backdoor.principal_id,
+                "arn": backdoor.arn,
+                "createDate": iso(t),
+            }
+        },
+    )
+    call(alice_k1, "iam.amazonaws.com", "AttachUserPolicy", req={"userName": backdoor.name, "policyArn": ADMIN_POLICY})
+    call(
+        alice_k1,
+        "iam.amazonaws.com",
+        "CreateLoginProfile",
+        req={"userName": backdoor.name, "passwordResetRequired": False},
+        resp={"loginProfile": {"userName": backdoor.name, "createDate": iso(t), "passwordResetRequired": False}},
+    )
     k2, k3 = ids.access_key(), ids.access_key()
     for k in (k2, k3):
-        call(alice_k1, "iam.amazonaws.com", "CreateAccessKey", req={"userName": backdoor.name},
-             resp={"accessKey": {"accessKeyId": k, "status": "Active", "userName": backdoor.name,
-                                 "createDate": iso(t)}})
+        call(
+            alice_k1,
+            "iam.amazonaws.com",
+            "CreateAccessKey",
+            req={"userName": backdoor.name},
+            resp={"accessKey": {"accessKeyId": k, "status": "Active", "userName": backdoor.name, "createDate": iso(t)}},
+        )
         backdoor.keys.append(k)
         label.access_keys.append(k)
     k2c = backdoor.with_key(k2)
@@ -207,32 +304,96 @@ def leaked_key(w: World) -> tuple[list[Event], Label]:
     step((300, 600))
     call(k2c, "sts.amazonaws.com", "GetCallerIdentity", ip=ip2)
     call(k2c, "s3.amazonaws.com", "ListBuckets", req={"Host": "s3.amazonaws.com"}, ip=ip2)
-    r.add(w.call(step(), k2c, "s3.amazonaws.com", "ListObjects", ip=ip2, ua=UA_KALI, region=HOME_REGION,
-                 req={"bucketName": SENSITIVE_BUCKET, "Host": f"{SENSITIVE_BUCKET}.s3.{HOME_REGION}.amazonaws.com",
-                      "prefix": "", "encoding-type": "url"}))
+    r.add(
+        w.call(
+            step(),
+            k2c,
+            "s3.amazonaws.com",
+            "ListObjects",
+            ip=ip2,
+            ua=UA_KALI,
+            region=HOME_REGION,
+            req={
+                "bucketName": SENSITIVE_BUCKET,
+                "Host": f"{SENSITIVE_BUCKET}.s3.{HOME_REGION}.amazonaws.com",
+                "prefix": "",
+                "encoding-type": "url",
+            },
+        )
+    )
     for i in range(rng.randint(140, 180)):
         folder = rng.choice(["monthly/2026-09", "monthly/2026-08", "payroll/2026", "daily/2026-10-05"])
-        r.add(w.s3_object(step((0.2, 1.4)), k2c, "GetObject", SENSITIVE_BUCKET, f"{folder}/part-{i:04d}.parquet",
-                          ip=ip2, ua=UA_KALI.format(command="s3.cp"), size=rng.randint(100_000, 9_000_000)))
+        r.add(
+            w.s3_object(
+                step((0.2, 1.4)),
+                k2c,
+                "GetObject",
+                SENSITIVE_BUCKET,
+                f"{folder}/part-{i:04d}.parquet",
+                ip=ip2,
+                ua=UA_KALI.format(command="s3.cp"),
+                size=rng.randint(100_000, 9_000_000),
+            )
+        )
     host = f"{SENSITIVE_BUCKET}.s3.{HOME_REGION}.amazonaws.com"
-    call(k2c, "s3.amazonaws.com", "DeletePublicAccessBlock", region=HOME_REGION, ip=ip2,
-         req={"bucketName": SENSITIVE_BUCKET, "Host": host, "publicAccessBlock": ""})
-    call(k2c, "s3.amazonaws.com", "PutBucketPolicy", region=HOME_REGION, ip=ip2,
-         req={"bucketName": SENSITIVE_BUCKET, "Host": host, "policy": "",
-              "bucketPolicy": {"Version": "2012-10-17", "Statement": [
-                  {"Sid": "PublicRead", "Effect": "Allow", "Principal": "*", "Action": "s3:GetObject",
-                   "Resource": f"arn:aws:s3:::{SENSITIVE_BUCKET}/*"}]}})
+    call(
+        k2c,
+        "s3.amazonaws.com",
+        "DeletePublicAccessBlock",
+        region=HOME_REGION,
+        ip=ip2,
+        req={"bucketName": SENSITIVE_BUCKET, "Host": host, "publicAccessBlock": ""},
+    )
+    call(
+        k2c,
+        "s3.amazonaws.com",
+        "PutBucketPolicy",
+        region=HOME_REGION,
+        ip=ip2,
+        req={
+            "bucketName": SENSITIVE_BUCKET,
+            "Host": host,
+            "policy": "",
+            "bucketPolicy": {
+                "Version": "2012-10-17",
+                "Statement": [
+                    {
+                        "Sid": "PublicRead",
+                        "Effect": "Allow",
+                        "Principal": "*",
+                        "Action": "s3:GetObject",
+                        "Resource": f"arn:aws:s3:::{SENSITIVE_BUCKET}/*",
+                    }
+                ],
+            },
+        },
+    )
 
     # --- defense evasion: blind the account trail
     r.phase = "defense-evasion"
     step((30, 90))
-    call(k2c, "cloudtrail.amazonaws.com", "PutEventSelectors", region=HOME_REGION, ip=ip2,
-         req={"trailName": TRAIL_NAME, "eventSelectors": [{"readWriteType": "ReadOnly",
-                                                           "includeManagementEvents": False,
-                                                           "dataResources": [],
-                                                           "excludeManagementEventSources": []}]},
-         resp={"trailARN": TRAIL_ARN, "eventSelectors": [{"readWriteType": "ReadOnly",
-                                                          "includeManagementEvents": False}]})
+    call(
+        k2c,
+        "cloudtrail.amazonaws.com",
+        "PutEventSelectors",
+        region=HOME_REGION,
+        ip=ip2,
+        req={
+            "trailName": TRAIL_NAME,
+            "eventSelectors": [
+                {
+                    "readWriteType": "ReadOnly",
+                    "includeManagementEvents": False,
+                    "dataResources": [],
+                    "excludeManagementEventSources": [],
+                }
+            ],
+        },
+        resp={
+            "trailARN": TRAIL_ARN,
+            "eventSelectors": [{"readWriteType": "ReadOnly", "includeManagementEvents": False}],
+        },
+    )
     call(k2c, "cloudtrail.amazonaws.com", "StopLogging", region=HOME_REGION, ip=ip2, req={"name": TRAIL_ARN})
     call(k2c, "cloudtrail.amazonaws.com", "DeleteTrail", region=HOME_REGION, ip=ip2, req={"name": TRAIL_ARN})
     return r.finish()
@@ -258,28 +419,52 @@ def imds_theft(w: World) -> tuple[list[Event], Label]:
     label.attacker_ips = [ip]
     # The credentials the instance got at the most recent 6-hourly refresh before the theft.
     t = w.day(4) + timedelta(hours=14, minutes=rng.randint(0, 20))
-    session = RoleSession(w.webapp_role, inst.instance_id, w.ids.access_key(temporary=True),
-                          t - timedelta(minutes=35), ec2_role_delivery=inst.imds_version)
+    session = RoleSession(
+        w.webapp_role,
+        inst.instance_id,
+        w.ids.access_key(temporary=True),
+        t - timedelta(minutes=35),
+        ec2_role_delivery=inst.imds_version,
+    )
     label.compromised = [session.arn]
     label.access_keys = [session.key]
     r.phase = "credential-access"
     # The instance's own use of this exact session, so the key is seen from both places.
-    benign = [w.call(t - timedelta(minutes=30 - 5 * i), session, "ssm.amazonaws.com", "UpdateInstanceInformation",
-                     ip=inst.private_ip, ua="aws-sdk-go/1.54.20 (go1.22.5; linux; amd64) amazon-ssm-agent/3.3.859.0",
-                     req={"instanceId": inst.instance_id, "agentStatus": "Active"}) for i in range(10)]
+    benign = [
+        w.call(
+            t - timedelta(minutes=30 - 5 * i),
+            session,
+            "ssm.amazonaws.com",
+            "UpdateInstanceInformation",
+            ip=inst.private_ip,
+            ua="aws-sdk-go/1.54.20 (go1.22.5; linux; amd64) amazon-ssm-agent/3.3.859.0",
+            req={"instanceId": inst.instance_id, "agentStatus": "Active"},
+        )
+        for i in range(10)
+    ]
 
-    def call(source: str, name: str, *, req: dict[str, Any] | None = None, denied: str | None = None,
-             region: str = HOME_REGION) -> Event:
+    def call(
+        source: str,
+        name: str,
+        *,
+        req: dict[str, Any] | None = None,
+        denied: str | None = None,
+        region: str = HOME_REGION,
+    ) -> Event:
         nonlocal t
         t += timedelta(seconds=rng.uniform(2, 15))
         err = access_denied(session.arn, denied, ec2=source.startswith("ec2")) if denied else None
-        return r.add(w.call(t, session, source, name, ip=ip, ua=UA_STOLEN_BOTO, req=req, region=region,
-                            error=err))
+        return r.add(w.call(t, session, source, name, ip=ip, ua=UA_STOLEN_BOTO, req=req, region=region, error=err))
 
     call("sts.amazonaws.com", "GetCallerIdentity")
     r.phase = "discovery"
-    call("iam.amazonaws.com", "ListAttachedRolePolicies", req={"roleName": w.webapp_role.name},
-         denied="iam:ListAttachedRolePolicies", region="us-east-1")
+    call(
+        "iam.amazonaws.com",
+        "ListAttachedRolePolicies",
+        req={"roleName": w.webapp_role.name},
+        denied="iam:ListAttachedRolePolicies",
+        region="us-east-1",
+    )
     call("s3.amazonaws.com", "ListBuckets", req={"Host": "s3.amazonaws.com"}, region="us-east-1")
     call("ec2.amazonaws.com", "DescribeInstances", req={"instancesSet": {}, "filterSet": {}})
     call("secretsmanager.amazonaws.com", "ListSecrets", denied="secretsmanager:ListSecrets")
@@ -289,8 +474,18 @@ def imds_theft(w: World) -> tuple[list[Event], Label]:
     for i in range(rng.randint(6, 12)):
         t += timedelta(seconds=rng.uniform(1, 6))
         name = ["settings", "secrets", "keys"][i % 3]
-        r.add(w.s3_object(t, session, "GetObject", "acme-app-config", f"webapp/{name}-{i}.json", ip=ip,
-                          ua=UA_STOLEN_BOTO, size=rng.randint(1000, 20_000)))
+        r.add(
+            w.s3_object(
+                t,
+                session,
+                "GetObject",
+                "acme-app-config",
+                f"webapp/{name}-{i}.json",
+                ip=ip,
+                ua=UA_STOLEN_BOTO,
+                size=rng.randint(1000, 20_000),
+            )
+        )
     events, lab = r.finish()
     # The instance's legitimate calls belong to the dataset but are not attacker events.
     return events + benign, lab
@@ -314,22 +509,50 @@ def root_no_mfa(w: World) -> tuple[list[Event], Label]:
     label.attacker_ips = [ip]
     label.compromised = [f"arn:aws:iam::{ACCOUNT_ID}:root"]
     t = w.day(5) + timedelta(hours=21, minutes=40 + rng.randint(0, 9))
-    add = {"LoginTo": "https://console.aws.amazon.com/console/home?state=hashArgs%23&isauthcode=true",
-           "MobileVersion": "No", "MFAUsed": "No"}
+    add = {
+        "LoginTo": "https://console.aws.amazon.com/console/home?state=hashArgs%23&isauthcode=true",
+        "MobileVersion": "No",
+        "MFAUsed": "No",
+    }
     r.phase = "initial-access"
     for i in range(2):
-        r.add(w.b.event(t + timedelta(seconds=15 * i), RootLogin(), "signin.amazonaws.com", "ConsoleLogin",
-                        region="us-east-1", ip=ip, ua=UA_CONSOLE, resp={"ConsoleLogin": "Failure"},
-                        error=("Failed authentication", "Failed authentication"), read_only=False,
-                        event_type="AwsConsoleSignIn", additional=dict(add), tls=False))
+        r.add(
+            w.b.event(
+                t + timedelta(seconds=15 * i),
+                RootLogin(),
+                "signin.amazonaws.com",
+                "ConsoleLogin",
+                region="us-east-1",
+                ip=ip,
+                ua=UA_CONSOLE,
+                resp={"ConsoleLogin": "Failure"},
+                error=("Failed authentication", "Failed authentication"),
+                read_only=False,
+                event_type="AwsConsoleSignIn",
+                additional=dict(add),
+                tls=False,
+            )
+        )
     t += timedelta(seconds=50)
-    r.add(w.b.event(t, RootLogin(), "signin.amazonaws.com", "ConsoleLogin", region="us-east-1", ip=ip,
-                    ua=UA_CONSOLE, resp={"ConsoleLogin": "Success"}, read_only=False,
-                    event_type="AwsConsoleSignIn", additional=dict(add), tls=False))
+    r.add(
+        w.b.event(
+            t,
+            RootLogin(),
+            "signin.amazonaws.com",
+            "ConsoleLogin",
+            region="us-east-1",
+            ip=ip,
+            ua=UA_CONSOLE,
+            resp={"ConsoleLogin": "Success"},
+            read_only=False,
+            event_type="AwsConsoleSignIn",
+            additional=dict(add),
+            tls=False,
+        )
+    )
     root = RootCreds(ids.access_key(temporary=True), t, mfa=False)
 
-    def call(source: str, name: str, *, req: dict[str, Any] | None = None,
-             resp: dict[str, Any] | None = None) -> Event:
+    def call(source: str, name: str, *, req: dict[str, Any] | None = None, resp: dict[str, Any] | None = None) -> Event:
         nonlocal t
         t += timedelta(seconds=rng.uniform(8, 45))
         return r.add(w.call(t, root, source, name, ip=ip, ua=UA_CONSOLE, req=req, resp=resp, region="us-east-1"))
@@ -341,20 +564,41 @@ def root_no_mfa(w: World) -> tuple[list[Event], Label]:
     r.phase = "persistence"
     user = IAMUser("support-temp", ids.unique_id("AIDA"))
     label.created_identities.append(user.arn)
-    call("iam.amazonaws.com", "CreateUser", req={"userName": user.name},
-         resp={"user": {"path": "/", "userName": user.name, "userId": user.principal_id, "arn": user.arn,
-                        "createDate": iso(t)}})
+    call(
+        "iam.amazonaws.com",
+        "CreateUser",
+        req={"userName": user.name},
+        resp={
+            "user": {
+                "path": "/",
+                "userName": user.name,
+                "userId": user.principal_id,
+                "arn": user.arn,
+                "createDate": iso(t),
+            }
+        },
+    )
     call("iam.amazonaws.com", "AttachUserPolicy", req={"userName": user.name, "policyArn": ADMIN_POLICY})
-    call("iam.amazonaws.com", "CreateLoginProfile", req={"userName": user.name, "passwordResetRequired": False},
-         resp={"loginProfile": {"userName": user.name, "createDate": iso(t), "passwordResetRequired": False}})
+    call(
+        "iam.amazonaws.com",
+        "CreateLoginProfile",
+        req={"userName": user.name, "passwordResetRequired": False},
+        resp={"loginProfile": {"userName": user.name, "createDate": iso(t), "passwordResetRequired": False}},
+    )
     key = ids.access_key()
     label.access_keys.append(key)
-    call("iam.amazonaws.com", "CreateAccessKey", req={"userName": user.name},
-         resp={"accessKey": {"accessKeyId": key, "status": "Active", "userName": user.name,
-                             "createDate": iso(t)}})
+    call(
+        "iam.amazonaws.com",
+        "CreateAccessKey",
+        req={"userName": user.name},
+        resp={"accessKey": {"accessKeyId": key, "status": "Active", "userName": user.name, "createDate": iso(t)}},
+    )
     r.phase = "defense-evasion"
-    call("iam.amazonaws.com", "DeactivateMFADevice",
-         req={"userName": "alice", "serialNumber": f"arn:aws:iam::{ACCOUNT_ID}:mfa/alice"})
+    call(
+        "iam.amazonaws.com",
+        "DeactivateMFADevice",
+        req={"userName": "alice", "serialNumber": f"arn:aws:iam::{ACCOUNT_ID}:mfa/alice"},
+    )
     return r.finish()
 
 

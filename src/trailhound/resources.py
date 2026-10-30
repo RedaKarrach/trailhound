@@ -70,11 +70,11 @@ def extract(event_source: str | None, req: Any, resources: Any) -> list[tuple[st
         for r in resources:
             if not isinstance(r, dict):
                 continue
-            rtype = _ARN_TYPES.get(str(r.get("type")))
+            arn_type = _ARN_TYPES.get(str(r.get("type")))
             arn = r.get("ARN")
-            if rtype and isinstance(arn, str):
-                name = arn.split(":::", 1)[-1] if rtype == "s3-bucket" else _short(arn, rtype)
-                out.append((rtype, name))
+            if arn_type and isinstance(arn, str):
+                name = arn.split(":::", 1)[-1] if arn_type == "s3-bucket" else _short(arn, arn_type)
+                out.append((arn_type, name))
     seen: set[tuple[str, str]] = set()
     uniq = []
     for item in out:

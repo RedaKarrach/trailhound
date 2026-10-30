@@ -71,8 +71,10 @@ def _s3_key(region: str, t: str, rng: random.Random) -> str:
     y, m, d = t[0:4], t[5:7], t[8:10]
     stamp = f"{y}{m}{d}T{t[11:13]}{t[14:16]}Z"
     unique = "".join(rng.choices("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", k=16))
-    return (f"AWSLogs/{ACCOUNT_ID}/CloudTrail/{region}/{y}/{m}/{d}/"
-            f"{ACCOUNT_ID}_CloudTrail_{region}_{stamp}_{unique}.json.gz")
+    return (
+        f"AWSLogs/{ACCOUNT_ID}/CloudTrail/{region}/{y}/{m}/{d}/"
+        f"{ACCOUNT_ID}_CloudTrail_{region}_{stamp}_{unique}.json.gz"
+    )
 
 
 def write_s3(out: Path, chunks: Iterable[list[Event]], seed: int) -> tuple[int, int]:
@@ -175,11 +177,21 @@ def simulate(
     else:
         n, files = write_event_history(out, chunks)
     truth = out / "ground_truth.json"
-    truth.write_text(json.dumps({
-        "generator": "trailhound simulate",
-        "seed": seed, "start": start.isoformat(), "days": days, "format": fmt,
-        "events": n, "scenarios": [lab.to_dict() for lab in labels],
-    }, indent=2), encoding="utf-8")
+    truth.write_text(
+        json.dumps(
+            {
+                "generator": "trailhound simulate",
+                "seed": seed,
+                "start": start.isoformat(),
+                "days": days,
+                "format": fmt,
+                "events": n,
+                "scenarios": [lab.to_dict() for lab in labels],
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
     return SimResult(out=out, events=n, files=files, labels=labels, ground_truth=truth)
 
 

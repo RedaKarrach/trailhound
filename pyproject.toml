@@ -67,13 +67,13 @@ show_missing = true
 skip_covered = true
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py312"
 src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PTH", "N"]
-ignore = ["B008", "RUF001"]
+ignore = ["B008", "RUF001", "N818"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["PTH"]

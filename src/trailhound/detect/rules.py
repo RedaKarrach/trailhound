@@ -94,9 +94,16 @@ class Rule:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "id": self.id, "title": self.title, "severity": self.severity, "description": self.description,
-            "attack": self.attack, "tactics": self.tactics, "references": self.references,
-            "source": self.source, "false_positives": self.false_positives, "remediation": self.remediation,
+            "id": self.id,
+            "title": self.title,
+            "severity": self.severity,
+            "description": self.description,
+            "attack": self.attack,
+            "tactics": self.tactics,
+            "references": self.references,
+            "source": self.source,
+            "false_positives": self.false_positives,
+            "remediation": self.remediation,
         }
 
 
@@ -153,9 +160,13 @@ def sigma_from_dict(d: dict[str, Any], path: str | None = None) -> Rule:
         raise UnsupportedFeature("missing detection block")
     tags = [str(t).lower() for t in d.get("tags", []) or []]
     attack = [t.split(".", 1)[1].upper() for t in tags if re.fullmatch(r"attack\.t\d{4}(\.\d{3})?", t)]
-    tactics = [t.split(".", 1)[1].replace("_", "-") for t in tags
-               if t.startswith("attack.") and not re.fullmatch(r"attack\.t\d{4}(\.\d{3})?", t)
-               and not re.fullmatch(r"attack\.[gs]\d{4}", t)]
+    tactics = [
+        t.split(".", 1)[1].replace("_", "-")
+        for t in tags
+        if t.startswith("attack.")
+        and not re.fullmatch(r"attack\.t\d{4}(\.\d{3})?", t)
+        and not re.fullmatch(r"attack\.[gs]\d{4}", t)
+    ]
     rid = str(d.get("id") or "sigma-" + hashlib.sha1(str(d.get("title")).encode()).hexdigest()[:10])
     rule = Rule(
         id=f"SIGMA-{rid}",

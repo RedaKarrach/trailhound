@@ -69,6 +69,7 @@ detection:
                 ListGroupsForUser]
     userIdentity.accessKeyId|startswith: AKIA
   condition: selection
+cluster_gap: 24h
 false_positives:
   - Admin scripts and security scanners.
 remediation:

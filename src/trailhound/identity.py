@@ -15,8 +15,7 @@ from typing import Any
 import duckdb
 
 SESSION_GAP_MINUTES = 30
-STS_ISSUERS = ("AssumeRole", "AssumeRoleWithWebIdentity", "AssumeRoleWithSAML", "GetSessionToken",
-               "GetFederationToken")
+STS_ISSUERS = ("AssumeRole", "AssumeRoleWithWebIdentity", "AssumeRoleWithSAML", "GetSessionToken", "GetFederationToken")
 
 
 def build_derived(con: duckdb.DuckDBPyConnection, gap_minutes: int = SESSION_GAP_MINUTES) -> None:

@@ -43,9 +43,19 @@ def build(inv: Investigation) -> dict[str, Any]:
         return nid
 
     def edge(src: str, dst: str, kind: str, action: str, ok: bool, t: datetime) -> None:
-        e = edges.setdefault((src, dst, kind), {
-            "source": src, "target": dst, "kind": kind, "actions": Counter(), "success": 0, "failed": 0,
-            "first": t, "last": t})
+        e = edges.setdefault(
+            (src, dst, kind),
+            {
+                "source": src,
+                "target": dst,
+                "kind": kind,
+                "actions": Counter(),
+                "success": 0,
+                "failed": 0,
+                "first": t,
+                "last": t,
+            },
+        )
         e["actions"][action] += 1
         e["success" if ok else "failed"] += 1
         e["first"] = min(e["first"], t)
@@ -104,9 +114,20 @@ def build(inv: Investigation) -> dict[str, Any]:
     for i, e in enumerate(kept):
         actions = e["actions"].most_common()
         label = actions[0][0] if len(actions) == 1 else f"{actions[0][0]} +{len(actions) - 1}"
-        elements_edges.append({"data": {
-            "id": f"e{i}", "source": e["source"], "target": e["target"], "kind": e["kind"], "label": label,
-            "actions": dict(actions), "success": e["success"], "failed": e["failed"],
-            "first": _iso(e["first"]), "last": _iso(e["last"]),
-        }})
+        elements_edges.append(
+            {
+                "data": {
+                    "id": f"e{i}",
+                    "source": e["source"],
+                    "target": e["target"],
+                    "kind": e["kind"],
+                    "label": label,
+                    "actions": dict(actions),
+                    "success": e["success"],
+                    "failed": e["failed"],
+                    "first": _iso(e["first"]),
+                    "last": _iso(e["last"]),
+                }
+            }
+        )
     return {"nodes": elements_nodes, "edges": elements_edges, "truncated": len(edges) > MAX_EDGES}

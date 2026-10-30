@@ -53,13 +53,23 @@ class Finding:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "id": self.id, "rule_id": self.rule_id, "title": self.title, "severity": self.severity,
+            "id": self.id,
+            "rule_id": self.rule_id,
+            "title": self.title,
+            "severity": self.severity,
             "techniques": [{"id": t, "name": attack.name(t), "url": attack.url(t)} for t in self.techniques],
-            "tactics": self.tactics, "group": self.group, "first_seen": self.first_seen.isoformat() + "Z",
-            "last_seen": self.last_seen.isoformat() + "Z", "event_count": self.event_count,
-            "failed_count": self.failed_count, "actors": self.actors, "source_ips": self.source_ips,
-            "access_keys": self.access_keys, "event_ids": self.event_ids[:MAX_EVENT_IDS],
-            "description": self.description, "source": self.source,
+            "tactics": self.tactics,
+            "group": self.group,
+            "first_seen": self.first_seen.isoformat() + "Z",
+            "last_seen": self.last_seen.isoformat() + "Z",
+            "event_count": self.event_count,
+            "failed_count": self.failed_count,
+            "actors": self.actors,
+            "source_ips": self.source_ips,
+            "access_keys": self.access_keys,
+            "event_ids": self.event_ids[:MAX_EVENT_IDS],
+            "description": self.description,
+            "source": self.source,
         }
 
 
@@ -100,7 +110,9 @@ m2 AS (
         base += ", m2 AS (SELECT * EXCLUDE (v) FROM m)"
     min_count = agg.min_count if agg and agg.type == "burst" else 1
     min_distinct = agg.min_distinct if agg and agg.type == "burst" else 0
-    return base + f""",
+    return (
+        base
+        + f""",
 c AS (
   SELECT *, CASE WHEN lag(event_time) OVER w IS NULL
                    OR event_time - lag(event_time) OVER w > INTERVAL {int(gap)} SECOND THEN 1 ELSE 0 END AS brk
@@ -116,6 +128,7 @@ FROM k GROUP BY g, cl
 HAVING count(*) >= {int(min_count)} AND count(DISTINCT dv) >= {int(min_distinct)}
 ORDER BY 2
 """
+    )
 
 
 def _finding_id(rule_id: str, group: str, first: datetime) -> str:
@@ -127,13 +140,27 @@ def run_rule(con: duckdb.DuckDBPyConnection, rule: Rule) -> list[Finding]:
     tactics = rule.tactics or sorted({t for tech in rule.attack for t in attack.tactics(tech)})
     out = []
     for g, first, last, count, failed, actors, ips, keys, ids in rows:
-        out.append(Finding(
-            id=_finding_id(rule.id, g, first), rule_id=rule.id, title=rule.title, severity=rule.severity,
-            techniques=list(rule.attack), tactics=tactics, group=g, first_seen=first, last_seen=last,
-            event_count=int(count), failed_count=int(failed), actors=list(actors or []),
-            source_ips=[i for i in (ips or []) if i], access_keys=list(keys or []), event_ids=list(ids),
-            description=rule.description, source=rule.source,
-        ))
+        out.append(
+            Finding(
+                id=_finding_id(rule.id, g, first),
+                rule_id=rule.id,
+                title=rule.title,
+                severity=rule.severity,
+                techniques=list(rule.attack),
+                tactics=tactics,
+                group=g,
+                first_seen=first,
+                last_seen=last,
+                event_count=int(count),
+                failed_count=int(failed),
+                actors=list(actors or []),
+                source_ips=[i for i in (ips or []) if i],
+                access_keys=list(keys or []),
+                event_ids=list(ids),
+                description=rule.description,
+                source=rule.source,
+            )
+        )
     return out
 
 
@@ -165,9 +192,27 @@ def store_findings(con: duckdb.DuckDBPyConnection, findings: list[Finding]) -> N
         return
     con.executemany(
         "INSERT INTO findings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [[f.id, f.rule_id, f.title, f.severity, f.techniques, f.tactics, f.group, f.first_seen, f.last_seen,
-          f.event_count, f.failed_count, f.actors, f.source_ips, f.access_keys, f.description, f.source]
-         for f in findings],
+        [
+            [
+                f.id,
+                f.rule_id,
+                f.title,
+                f.severity,
+                f.techniques,
+                f.tactics,
+                f.group,
+                f.first_seen,
+                f.last_seen,
+                f.event_count,
+                f.failed_count,
+                f.actors,
+                f.source_ips,
+                f.access_keys,
+                f.description,
+                f.source,
+            ]
+            for f in findings
+        ],
     )
     fids = [f.id for f in findings for _ in f.event_ids]
     eids = [e for f in findings for e in f.event_ids]
@@ -179,9 +224,27 @@ def load_findings(con: duckdb.DuckDBPyConnection) -> list[Finding]:
         SELECT f.*, (SELECT list(event_id) FROM finding_events fe WHERE fe.finding_id = f.id) FROM findings f
     """).fetchall()
     out = []
-    for (fid, rid, title, sev, techs, tacs, grp, first, last, cnt, failed, actors, ips, keys, desc, src,
-         ids) in rows:
-        out.append(Finding(fid, rid, title, sev, list(techs), list(tacs), grp, first, last, cnt, failed,
-                           list(actors), list(ips), list(keys), list(ids or []), desc, src))
+    for fid, rid, title, sev, techs, tacs, grp, first, last, cnt, failed, actors, ips, keys, desc, src, ids in rows:
+        out.append(
+            Finding(
+                fid,
+                rid,
+                title,
+                sev,
+                list(techs),
+                list(tacs),
+                grp,
+                first,
+                last,
+                cnt,
+                failed,
+                list(actors),
+                list(ips),
+                list(keys),
+                list(ids or []),
+                desc,
+                src,
+            )
+        )
     out.sort(key=lambda f: (-SEVERITIES.index(f.severity), f.first_seen))
     return out

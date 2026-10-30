@@ -107,7 +107,7 @@ def _macros(con: duckdb.DuckDBPyConnection) -> None:
 def _open_text(path: Path, n: int = 8192) -> str:
     opener = gzip.open if path.name.lower().endswith(".gz") else open
     try:
-        with opener(path, "rt", encoding="utf-8", errors="replace") as fh:  # type: ignore[operator]
+        with opener(path, "rt", encoding="utf-8", errors="replace") as fh:
             return str(fh.read(n))
     except (OSError, EOFError):
         return ""
@@ -233,7 +233,7 @@ def ingest(con: duckdb.DuckDBPyConnection, paths: Iterable[Path], *, append: boo
     con.execute("CREATE OR REPLACE TEMP TABLE raw (rec JSON, src VARCHAR)")
     for fmt, fs in groups.items():
         for i in range(0, len(fs), 2000):
-            _load_raw(con, fmt, fs[i:i + 2000])
+            _load_raw(con, fmt, fs[i : i + 2000])
         stats.by_format[fmt] = len(fs)
     if append and _has_table(con, "events"):
         con.execute("INSERT INTO raw SELECT raw, src FROM events")
@@ -252,9 +252,7 @@ def ingest(con: duckdb.DuckDBPyConnection, paths: Iterable[Path], *, append: boo
 
 
 def _has_table(con: duckdb.DuckDBPyConnection, name: str) -> bool:
-    row = con.execute(
-        "SELECT count(*) FROM information_schema.tables WHERE table_name = ?", [name]
-    ).fetchone()
+    row = con.execute("SELECT count(*) FROM information_schema.tables WHERE table_name = ?", [name]).fetchone()
     return bool(row and row[0])
 
 

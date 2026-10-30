@@ -67,8 +67,21 @@ JSON_COLUMNS = {
     "additionalEventData": "additional_event_data",
     "resources": "resources",
 }
-SUPPORTED_MODIFIERS = {"contains", "startswith", "endswith", "all", "re", "cidr", "exists", "cased", "fieldref",
-                       "lt", "lte", "gt", "gte"}
+SUPPORTED_MODIFIERS = {
+    "contains",
+    "startswith",
+    "endswith",
+    "all",
+    "re",
+    "cidr",
+    "exists",
+    "cased",
+    "fieldref",
+    "lt",
+    "lte",
+    "gt",
+    "gte",
+}
 
 
 class UnsupportedFeature(ValueError):
@@ -160,8 +173,9 @@ def _value_sql(expr: str, value: Any, mods: list[str]) -> str:
         lo, hi = int(net.network_address), int(net.broadcast_address)
         return f"th_ip4({expr}) BETWEEN {lo} AND {hi}"
     text = str(value)
-    pat, wild = _like_pattern(text, "contains" in mods or "endswith" in mods, "contains" in mods
-                              or "startswith" in mods)
+    pat, wild = _like_pattern(
+        text, "contains" in mods or "endswith" in mods, "contains" in mods or "startswith" in mods
+    )
     if wild:
         op = "LIKE" if cased else "ILIKE"
         return f"{expr} {op} {quote(pat)} ESCAPE '\\'"
@@ -215,8 +229,9 @@ _TOKEN = re.compile(r"\s*(\(|\)|[^\s()]+)")
 
 def _tokens(condition: str) -> list[str]:
     if "|" in condition:
-        raise UnsupportedFeature("aggregation in condition (`| count() ...`) is not supported; "
-                                 "use a native rule with an `aggregate` block")
+        raise UnsupportedFeature(
+            "aggregation in condition (`| count() ...`) is not supported; use a native rule with an `aggregate` block"
+        )
     return [m.group(1) for m in _TOKEN.finditer(condition) if m.group(1)]
 
 

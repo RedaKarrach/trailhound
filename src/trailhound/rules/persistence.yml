@@ -71,7 +71,7 @@ description: >
   to a user, group or role.
 attack: [T1098.003]
 references:
-  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.privilege-escalation.iam-update-user-login-profile/
+  - https://stratus-red-team.cloud/attack-techniques/AWS/aws.persistence.iam-create-admin-user/
   - https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html
 detection:
   managed:

@@ -29,17 +29,30 @@ def _ts(value: str | None, fallback: str) -> str:
 
 def bundle(data: dict[str, Any]) -> dict[str, Any]:
     now = _ts(data["generated_at"], data["generated_at"])
-    producer = {"type": "identity", "spec_version": "2.1", "id": _id("identity", "trailhound"), "created": now,
-                "modified": now, "name": "TrailHound", "identity_class": "system"}
+    producer = {
+        "type": "identity",
+        "spec_version": "2.1",
+        "id": _id("identity", "trailhound"),
+        "created": now,
+        "modified": now,
+        "name": "TrailHound",
+        "identity_class": "system",
+    }
     objects: list[dict[str, Any]] = [producer]
     common = {"spec_version": "2.1", "created": now, "modified": now, "created_by_ref": producer["id"]}
 
     patterns: dict[str, str] = {}
     for t in data["summary"]["techniques"]:
-        ap = {"type": "attack-pattern", "id": _id("attack-pattern", t["id"]), **common, "name": t["name"],
-              "external_references": [{"source_name": "mitre-attack", "external_id": t["id"], "url": t["url"]}],
-              "kill_chain_phases": [{"kill_chain_name": "mitre-attack", "phase_name": p}
-                                    for p in attack.tactics(t["id"])]}
+        ap = {
+            "type": "attack-pattern",
+            "id": _id("attack-pattern", t["id"]),
+            **common,
+            "name": t["name"],
+            "external_references": [{"source_name": "mitre-attack", "external_id": t["id"], "url": t["url"]}],
+            "kill_chain_phases": [
+                {"kill_chain_name": "mitre-attack", "phase_name": p} for p in attack.tactics(t["id"])
+            ],
+        }
         patterns[t["id"]] = ap["id"]
         objects.append(ap)
 
@@ -69,29 +82,62 @@ def bundle(data: dict[str, Any]) -> dict[str, Any]:
                 pattern = f"[{sco_type}:value = '{value}']"
                 name = f"IP address seen in AWS attack activity: {value}"
             else:
-                sco = {"type": "user-account", "spec_version": "2.1", "id": _id("user-account", value),
-                       "user_id": value, "account_type": "aws-access-key"}
+                sco = {
+                    "type": "user-account",
+                    "spec_version": "2.1",
+                    "id": _id("user-account", value),
+                    "user_id": value,
+                    "account_type": "aws-access-key",
+                }
                 pattern = f"[user-account:user_id = '{value}']"
                 name = f"AWS access key used or created by the attacker: {value}"
             objects.append(sco)
             first_ts = _ts(first, now)
-            ind = {"type": "indicator", "id": _id("indicator", kind, value), **common, "name": name,
-                   "indicator_types": ["compromised" if kind == "key" else "malicious-activity"],
-                   "pattern": pattern, "pattern_type": "stix", "valid_from": first_ts}
+            ind = {
+                "type": "indicator",
+                "id": _id("indicator", kind, value),
+                **common,
+                "name": name,
+                "indicator_types": ["compromised" if kind == "key" else "malicious-activity"],
+                "pattern": pattern,
+                "pattern_type": "stix",
+                "valid_from": first_ts,
+            }
             objects.append(ind)
-            objects.append({"type": "observed-data", "id": _id("observed-data", kind, value), **common,
-                            "first_observed": first_ts, "last_observed": _ts(last, first_ts),
-                            "number_observed": max(1, int(item.get("events") or 1)), "object_refs": [sco["id"]]})
+            objects.append(
+                {
+                    "type": "observed-data",
+                    "id": _id("observed-data", kind, value),
+                    **common,
+                    "first_observed": first_ts,
+                    "last_observed": _ts(last, first_ts),
+                    "number_observed": max(1, int(item.get("events") or 1)),
+                    "object_refs": [sco["id"]],
+                }
+            )
             for t in techs:
                 if t in patterns:
-                    objects.append({"type": "relationship", "id": _id("relationship", ind["id"], patterns[t]),
-                                    **common, "relationship_type": "indicates", "source_ref": ind["id"],
-                                    "target_ref": patterns[t]})
+                    objects.append(
+                        {
+                            "type": "relationship",
+                            "id": _id("relationship", str(ind["id"]), patterns[t]),
+                            **common,
+                            "relationship_type": "indicates",
+                            "source_ref": ind["id"],
+                            "target_ref": patterns[t],
+                        }
+                    )
 
-    report = {"type": "report", "id": _id("report", data["title"], data["dataset"]["first"] or ""), **common,
-              "name": data["title"], "description": data.get("note") or "TrailHound CloudTrail investigation",
-              "report_types": ["attack-pattern", "indicator", "observed-data"], "published": now,
-              "object_refs": [o["id"] for o in objects if o["id"] != producer["id"]] or [producer["id"]]}
+    report = {
+        "type": "report",
+        "id": _id("report", data["title"], data["dataset"]["first"] or ""),
+        **common,
+        "name": data["title"],
+        "description": data.get("note") or "TrailHound CloudTrail investigation",
+        "report_types": ["attack-pattern", "indicator", "observed-data"],
+        "published": now,
+        "object_refs": [o["id"] for o in objects if o["id"] != producer["id"]] or [producer["id"]],
+    }
     objects.append(report)
     return {"type": "bundle", "id": _id("bundle", report["id"], now), "objects": objects}
 

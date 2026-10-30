@@ -32,12 +32,19 @@ READ_PREFIXES = ("Get", "List", "Describe", "Head", "Lookup", "Search", "BatchGe
 # STS calls that CloudTrail marks readOnly even though the name does not say so.
 READ_ONLY_EXTRA = {"AssumeRole", "AssumeRoleWithWebIdentity", "AssumeRoleWithSAML", "GetSessionToken"}
 
-S3_DATA_EVENTS = {"GetObject", "PutObject", "DeleteObject", "HeadObject", "ListObjects", "ListObjectsV2",
-                  "CopyObject", "GetObjectAcl"}
+S3_DATA_EVENTS = {
+    "GetObject",
+    "PutObject",
+    "DeleteObject",
+    "HeadObject",
+    "ListObjects",
+    "ListObjectsV2",
+    "CopyObject",
+    "GetObjectAcl",
+}
 
 UA_CONSOLE = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/129.0.0.0 Safari/537.36"
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36"
 )
 UA_CONSOLE_MAC = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
@@ -68,11 +75,11 @@ UA_GHA = (
     "md/distrib#ubuntu.22 md/prompt#off md/command#{command}"
 )
 UA_JENKINS = "aws-cli/1.33.12 Python/3.9.18 Linux/4.14.336-257.562.amzn2.x86_64 botocore/1.34.130"
-UA_KALI = (
-    "aws-cli/2.15.30 Python/3.11.8 Linux/6.6.9-amd64 exe/x86_64.kali.2024 prompt/off command/{command}"
-)
-UA_STOLEN_BOTO = "Boto3/1.34.69 md/Botocore#1.34.69 ua/2.0 os/linux#6.1.0-18-cloud-amd64 md/arch#x86_64 " \
+UA_KALI = "aws-cli/2.15.30 Python/3.11.8 Linux/6.6.9-amd64 exe/x86_64.kali.2024 prompt/off command/{command}"
+UA_STOLEN_BOTO = (
+    "Boto3/1.34.69 md/Botocore#1.34.69 ua/2.0 os/linux#6.1.0-18-cloud-amd64 md/arch#x86_64 "
     "lang/python#3.11.2 md/pyimpl#CPython cfg/retry-mode#legacy Botocore/1.34.69"
+)
 
 
 def is_read_only(event_name: str) -> bool:
@@ -268,8 +275,13 @@ class RootLogin:
     account: str = ACCOUNT_ID
 
     def identity(self) -> dict[str, Any]:
-        return {"type": "Root", "principalId": self.account, "arn": f"arn:aws:iam::{self.account}:root",
-                "accountId": self.account, "accessKeyId": ""}
+        return {
+            "type": "Root",
+            "principalId": self.account,
+            "arn": f"arn:aws:iam::{self.account}:root",
+            "accountId": self.account,
+            "accessKeyId": "",
+        }
 
 
 @dataclass
@@ -280,8 +292,14 @@ class UserLogin:
     console: bool = True
 
     def identity(self) -> dict[str, Any]:
-        return {"type": "IAMUser", "principalId": self.user.principal_id, "arn": self.user.arn,
-                "accountId": self.user.account, "accessKeyId": "", "userName": self.user.name}
+        return {
+            "type": "IAMUser",
+            "principalId": self.user.principal_id,
+            "arn": self.user.arn,
+            "accountId": self.user.account,
+            "accessKeyId": "",
+            "userName": self.user.name,
+        }
 
 
 @dataclass
@@ -385,8 +403,14 @@ class Builder:
 
 def access_denied(principal_arn: str, action: str, resource: str = "*", ec2: bool = False) -> tuple[str, str]:
     if ec2:
-        return ("Client.UnauthorizedOperation", "You are not authorized to perform this operation. "
-                f"User: {principal_arn} is not authorized to perform: {action} "
-                "because no identity-based policy allows the action")
-    return ("AccessDenied", f"User: {principal_arn} is not authorized to perform: {action} on resource: "
-            f"{resource} because no identity-based policy allows the {action} action")
+        return (
+            "Client.UnauthorizedOperation",
+            "You are not authorized to perform this operation. "
+            f"User: {principal_arn} is not authorized to perform: {action} "
+            "because no identity-based policy allows the action",
+        )
+    return (
+        "AccessDenied",
+        f"User: {principal_arn} is not authorized to perform: {action} on resource: "
+        f"{resource} because no identity-based policy allows the {action} action",
+    )

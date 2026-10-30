@@ -19,9 +19,12 @@ from .detect.rules import SEVERITIES, Rule, RuleError, load_rules, load_sigma
 from .ingest import connect, ingest, require_events
 from .investigate import DEFAULT_MAX_DEPTH, Investigation, Investigator, Lead, leads_from_args
 
-app = typer.Typer(help="TrailHound: offline AWS CloudTrail forensic investigator. "
-                       "From a leaked key to a full blast-radius report.",
-                  no_args_is_help=True, add_completion=False, rich_markup_mode=None)
+app = typer.Typer(
+    help="TrailHound: offline AWS CloudTrail forensic investigator. From a leaked key to a full blast-radius report.",
+    no_args_is_help=True,
+    add_completion=False,
+    rich_markup_mode=None,
+)
 rules_app = typer.Typer(help="List and document detection rules.", no_args_is_help=True)
 sigma_app = typer.Typer(help="Translate Sigma rules (logsource aws/cloudtrail).", no_args_is_help=True)
 app.add_typer(rules_app, name="rules")
@@ -52,8 +55,11 @@ def _version(value: bool) -> None:
 
 
 @app.callback()
-def main_cb(version: Annotated[bool, typer.Option("--version", callback=_version, is_eager=True,
-                                                  help="Show the version and exit.")] = False) -> None:
+def main_cb(
+    version: Annotated[
+        bool, typer.Option("--version", callback=_version, is_eager=True, help="Show the version and exit.")
+    ] = False,
+) -> None:
     """Offline CloudTrail forensics."""
 
 
@@ -71,8 +77,13 @@ def simulate(
     from .simulate import SCENARIOS
     from .simulate import simulate as run_sim
 
-    chosen = list(SCENARIOS) if scenarios == "all" else [] if scenarios == "none" else \
-        [s.strip() for s in scenarios.split(",") if s.strip()]
+    chosen = (
+        list(SCENARIOS)
+        if scenarios == "all"
+        else []
+        if scenarios == "none"
+        else [s.strip() for s in scenarios.split(",") if s.strip()]
+    )
     if chosen and days < 6:
         raise _fail("attack scenarios are placed on days 3-5; use --days 6 or more, or --scenarios none")
     t0 = _dt(start + "T00:00:00+00:00")
@@ -80,14 +91,23 @@ def simulate(
     from datetime import UTC
 
     try:
-        res = run_sim(out_dir, seed=seed, start=t0.replace(tzinfo=UTC), days=days, scenarios=chosen, fmt=fmt,
-                      target_events=target_events)
+        res = run_sim(
+            out_dir,
+            seed=seed,
+            start=t0.replace(tzinfo=UTC),
+            days=days,
+            scenarios=chosen,
+            fmt=fmt,
+            target_events=target_events,
+        )
     except ValueError as exc:
         raise _fail(str(exc)) from exc
     out.print(f"wrote {res.events:,} events in {res.files:,} file(s) to {out_dir} ({fmt})")
     for lab in res.labels:
-        out.print(f"  scenario {lab.id}: {len(lab.event_ids)} events, {lab.start} -> {lab.end}, "
-                  f"keys {', '.join(lab.access_keys) or '-'}")
+        out.print(
+            f"  scenario {lab.id}: {len(lab.event_ids)} events, {lab.start} -> {lab.end}, "
+            f"keys {', '.join(lab.access_keys) or '-'}"
+        )
     out.print(f"ground truth: {res.ground_truth}")
 
 
@@ -103,13 +123,17 @@ def ingest_cmd(
         stats = ingest(con, paths, append=append)
     except FileNotFoundError as exc:
         raise _fail(f"no such file or directory: {exc}") from exc
-    out.print(f"{stats.events:,} events ({stats.duplicates:,} duplicates dropped) from {stats.files:,} files "
-              f"in {stats.seconds:.1f}s -> {db}")
+    out.print(
+        f"{stats.events:,} events ({stats.duplicates:,} duplicates dropped) from {stats.files:,} files "
+        f"in {stats.seconds:.1f}s -> {db}"
+    )
     for fmt, n in stats.by_format.items():
         out.print(f"  {fmt}: {n} file(s)")
     if stats.skipped:
-        out.print(f"  skipped {len(stats.skipped)} file(s) that are not CloudTrail: "
-                  + ", ".join(Path(s).name for s in stats.skipped[:5]))
+        out.print(
+            f"  skipped {len(stats.skipped)} file(s) that are not CloudTrail: "
+            + ", ".join(Path(s).name for s in stats.skipped[:5])
+        )
 
 
 def _load_all_rules(rules: list[Path] | None, sigma: list[Path] | None, builtin: bool = True) -> list[Rule]:
@@ -131,8 +155,15 @@ def _findings_table(findings: list[Finding], limit: int = 60) -> Table:
     for col in ("Severity", "Rule", "Finding", "ATT&CK", "Identity / group", "Events", "First seen (UTC)"):
         t.add_column(col, overflow="fold")
     for f in findings[:limit]:
-        t.add_row(f"[{SEV_STYLE[f.severity]}]{f.severity}[/]", f.rule_id, f.title, ", ".join(f.techniques),
-                  f.group, str(f.event_count), f.first_seen.strftime("%Y-%m-%d %H:%M:%S"))
+        t.add_row(
+            f"[{SEV_STYLE[f.severity]}]{f.severity}[/]",
+            f.rule_id,
+            f.title,
+            ", ".join(f.techniques),
+            f.group,
+            str(f.event_count),
+            f.first_seen.strftime("%Y-%m-%d %H:%M:%S"),
+        )
     return t
 
 
@@ -164,8 +195,13 @@ def detect(
         out.print(f"findings written to {json_out}")
 
 
-def _seeds(access_key: list[str] | None, principal: list[str] | None, ip: list[str] | None,
-           from_keyleak: Path | None, keyleak_ips: bool) -> tuple[list[Lead], list[str]]:
+def _seeds(
+    access_key: list[str] | None,
+    principal: list[str] | None,
+    ip: list[str] | None,
+    from_keyleak: Path | None,
+    keyleak_ips: bool,
+) -> tuple[list[Lead], list[str]]:
     leads = leads_from_args(access_key or [], principal or [], ip or [])
     notes: list[str] = []
     if from_keyleak:
@@ -195,8 +231,10 @@ def _ensure_findings(con: object, rules: list[Rule]) -> list[Finding]:
 def _print_investigation(inv: Investigation) -> None:
     d = inv.to_dict(max_events=0)
     s = d["summary"]
-    out.print(f"[bold]Blast radius[/] for {', '.join(d['seeds'])}: {s['events']} events "
-              f"({s['success']} ok, {s['failed']} denied), {s['first_seen']} -> {s['last_seen']}")
+    out.print(
+        f"[bold]Blast radius[/] for {', '.join(d['seeds'])}: {s['events']} events "
+        f"({s['success']} ok, {s['failed']} denied), {s['first_seen']} -> {s['last_seen']}"
+    )
     t = Table(title="Identities followed")
     for col in ("Depth", "Lead", "How we got here", "Events", "Denied"):
         t.add_column(col, overflow="fold")
@@ -207,8 +245,13 @@ def _print_investigation(inv: Investigation) -> None:
     for col in ("Action", "Total", "OK", "Denied", "First (UTC)"):
         t.add_column(col)
     for a in d["actions"]:
-        t.add_row(f"{a['event_source'].split('.')[0]}:{a['event_name']}", str(a["count"]), str(a["success"]),
-                  f"[red]{a['denied']}[/]" if a["denied"] else "0", a["first"])
+        t.add_row(
+            f"{a['event_source'].split('.')[0]}:{a['event_name']}",
+            str(a["count"]),
+            str(a["success"]),
+            f"[red]{a['denied']}[/]" if a["denied"] else "0",
+            a["first"],
+        )
     out.print(t)
     t = Table(title="Created or changed by these identities (clean these up)")
     for col in ("Type", "Name", "Event", "When", "By"):
@@ -308,15 +351,26 @@ def sessions(
     except RuntimeError as exc:
         raise _fail(str(exc)) from exc
     where, params = ("WHERE actor ILIKE ?", [f"%{actor}%"]) if actor else ("", [])
-    rows = con.execute(f"""SELECT session_id, principal_name, source_ip, started, ended, n_events, n_failed,
+    rows = con.execute(
+        f"""SELECT session_id, principal_name, source_ip, started, ended, n_events, n_failed,
                                   n_distinct_actions FROM sessions {where}
-                           ORDER BY n_failed DESC, n_events DESC LIMIT {int(limit)}""", params).fetchall()
+                           ORDER BY n_failed DESC, n_events DESC LIMIT {int(limit)}""",
+        params,
+    ).fetchall()
     t = Table(title="Sessions")
     for col in ("Session", "Principal", "Source IP", "Start", "End", "Events", "Denied", "Distinct actions"):
         t.add_column(col, overflow="fold")
     for r in rows:
-        t.add_row(r[0], str(r[1]), str(r[2]), f"{r[3]:%Y-%m-%d %H:%M}", f"{r[4]:%Y-%m-%d %H:%M}", str(r[5]),
-                  str(r[6]), str(r[7]))
+        t.add_row(
+            r[0],
+            str(r[1]),
+            str(r[2]),
+            f"{r[3]:%Y-%m-%d %H:%M}",
+            f"{r[4]:%Y-%m-%d %H:%M}",
+            str(r[5]),
+            str(r[6]),
+            str(r[7]),
+        )
     out.print(t)
 
 
@@ -400,9 +454,11 @@ def demo(
         run = run_rules(con, rules)
         leaked = next(lab for lab in sim.labels if lab.id == "leaked-iam-user-key").access_keys[0]
         inv = Investigator(con, findings=run.findings).run([Lead("access_key", leaked)])
-        note = (f"Synthetic data: {stats.events:,} CloudTrail events generated by trailhound simulate --seed "
-                f"{seed} for a fictional company, with three injected attacks. The investigation starts from the "
-                f"leaked access key {leaked}.")
+        note = (
+            f"Synthetic data: {stats.events:,} CloudTrail events generated by trailhound simulate --seed "
+            f"{seed} for a fictional company, with three injected attacks. The investigation starts from the "
+            f"leaked access key {leaked}."
+        )
         data = build(con, run.findings, rules, inv, title="TrailHound demo: leaked IAM user key", note=note)
         (out_dir / "index.html").write_text(rr.html(data), encoding="utf-8")
         (out_dir / "report.md").write_text(rr.markdown(data), encoding="utf-8")

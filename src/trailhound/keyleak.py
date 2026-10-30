@@ -62,9 +62,13 @@ def _lead(identity: dict[str, Any]) -> Lead | None:
 def from_dict(data: dict[str, Any], *, include_ips: bool = True) -> Handoff:
     kind = data.get("kind")
     if kind == "investigate":
-        h = Handoff(kind="investigate", verdict=data.get("verdict"),
-                    window_start=_dt(data.get("window_start")), window_end=_dt(data.get("window_end")),
-                    first_flag_time=_dt(data.get("first_flag_time")))
+        h = Handoff(
+            kind="investigate",
+            verdict=data.get("verdict"),
+            window_start=_dt(data.get("window_start")),
+            window_end=_dt(data.get("window_end")),
+            first_flag_time=_dt(data.get("first_flag_time")),
+        )
         seen: set[Lead] = set()
         candidates = [data.get("root") or {}] + [r.get("identity") or {} for r in data.get("reports", [])]
         for skipped in data.get("skipped_pivots", []):
@@ -86,8 +90,10 @@ def from_dict(data: dict[str, Any], *, include_ips: bool = True) -> Handoff:
                     h.leads.append(lead)
         if not h.leads:
             raise KeyleakFormatError("keyleak investigate output has no root key or identities")
-        h.notes.append(f"keyleak verdict: {h.verdict}; it searched {data.get('lookback_days', '?')} days of "
-                       "CloudTrail event history. TrailHound searches whatever trail files you loaded.")
+        h.notes.append(
+            f"keyleak verdict: {h.verdict}; it searched {data.get('lookback_days', '?')} days of "
+            "CloudTrail event history. TrailHound searches whatever trail files you loaded."
+        )
         return h
     if kind == "sweep":
         h = Handoff(kind="sweep", window_start=_dt(data.get("since")))
