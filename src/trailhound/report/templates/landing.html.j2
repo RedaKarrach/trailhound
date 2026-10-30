@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrailHound · leaked AWS key to blast-radius report</title>
+<meta name="description" content="TrailHound reads your CloudTrail log files offline and, from one leaked access key ID, reconstructs everything the attacker did.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root {
+  --bg: #141311; --panel: #1b1916; --ink: #ece6da; --muted: #9b9384; --faint: #6d665a; --line: #2f2b25;
+  --blaze: #ff6a13; --blaze-soft: rgba(255, 106, 19, .12); --crit: #ff4d3d; --ok: #7fb77e; --code: #221f1b;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) { --bg: #efe8d8; --panel: #f7f2e7; --ink: #1f1b16; --muted: #6b6253; --faint: #9a8f7b;
+    --line: #d6cab1; --blaze: #d9480f; --blaze-soft: rgba(217, 72, 15, .10); --crit: #b3261e; --ok: #3f7a3c; --code: #ebe3d1; }
+}
+:root[data-theme="light"] { --bg: #efe8d8; --panel: #f7f2e7; --ink: #1f1b16; --muted: #6b6253; --faint: #9a8f7b;
+  --line: #d6cab1; --blaze: #d9480f; --blaze-soft: rgba(217, 72, 15, .10); --crit: #b3261e; --ok: #3f7a3c; --code: #ebe3d1; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+a { color: var(--blaze); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+header.top { display: flex; align-items: center; gap: 10px; padding: 18px 0; }
+.logo { font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+header.top nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
+header.top nav a { color: var(--muted); text-decoration: none; }
+header.top nav a:hover { color: var(--ink); }
+.hero { padding: 48px 0 20px; }
+.kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--blaze); font-weight: 600; }
+h1 { font-size: clamp(32px, 5.4vw, 56px); line-height: 1.05; letter-spacing: -.025em; margin: 10px 0 14px; max-width: 18ch; }
+.lead { font-size: 19px; color: var(--muted); max-width: 60ch; margin: 0; }
+.lead b { color: var(--ink); font-weight: 600; }
+h2 { font-size: 26px; letter-spacing: -.015em; margin: 0 0 6px; }
+section { padding: 44px 0; border-top: 1px solid var(--line); }
+.sub { color: var(--muted); margin: 0 0 22px; max-width: 70ch; }
+
+/* the pipeline: logs + key -> TrailHound -> report */
+.pipe { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; align-items: stretch; gap: 10px; margin-top: 34px; }
+.op { align-self: center; font-size: 28px; color: var(--blaze); font-weight: 600; text-align: center; }
+.node { text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 16px 14px; cursor: pointer; color: var(--ink); font: inherit; position: relative; transition: border-color .15s, transform .15s; }
+.node:hover { border-color: var(--faint); transform: translateY(-2px); }
+.node[aria-selected="true"] { border-color: var(--blaze); box-shadow: 0 0 0 3px var(--blaze-soft); }
+.node .step { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--blaze); font-weight: 600; }
+.node .title { display: block; font-size: 17px; font-weight: 600; margin: 6px 0 4px; line-height: 1.25; }
+.node .hint { display: block; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.node.engine { background: var(--blaze-soft); }
+.detail { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 22px 24px; min-height: 230px; }
+.detail h3 { margin: 0 0 8px; font-size: 18px; }
+.detail p { margin: 0 0 12px; max-width: 72ch; }
+.detail ul { margin: 0 0 12px; padding-left: 20px; }
+.detail li { margin: 4px 0; }
+pre, code { font-family: var(--code-font); font-size: 13px; }
+pre { background: var(--code); padding: 12px 14px; border-radius: 4px; overflow-x: auto; margin: 0 0 12px; line-height: 1.5; }
+.warn { border-left: 3px solid var(--crit); padding: 8px 12px; background: color-mix(in srgb, var(--crit) 9%, transparent); margin: 0 0 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+.chip { font-size: 13px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+.btn { display: inline-block; background: var(--blaze); color: #141311; font-weight: 600; text-decoration: none; padding: 10px 18px; border-radius: 4px; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+
+/* follow the trail */
+.trail { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; }
+.steps { list-style: none; margin: 0; padding: 0; position: relative; }
+.steps::before { content: ""; position: absolute; left: 11px; top: 14px; bottom: 14px; border-left: 2px dashed var(--line); }
+.steps li { position: relative; padding: 6px 0 6px 34px; cursor: pointer; color: var(--muted); font-size: 14px; line-height: 1.35; }
+.steps li::before { content: ""; position: absolute; left: 4px; top: 9px; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--faint); }
+.steps li.seen::before { border-color: var(--blaze); }
+.steps li.on { color: var(--ink); font-weight: 600; }
+.steps li.on::before { background: var(--blaze); border-color: var(--blaze); box-shadow: 0 0 0 4px var(--blaze-soft); }
+.steps small { display: block; font-weight: 400; color: var(--faint); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 20px 22px; }
+.card .who { font-family: var(--code-font); font-size: 14px; word-break: break-all; }
+.card .how { color: var(--muted); margin: 6px 0 14px; }
+.stats { display: flex; flex-wrap: wrap; gap: 26px; margin: 0 0 14px; }
+.stats b { display: block; font-size: 26px; font-weight: 600; }
+.stats span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ctrl { display: flex; gap: 8px; margin-top: 14px; }
+button.small { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; font: 600 13px var(--sans); cursor: pointer; }
+button.small:hover { border-color: var(--blaze); color: var(--blaze); }
+.cmds { display: grid; gap: 10px; counter-reset: c; }
+.cmds div { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; counter-increment: c; }
+.cmds div::before { content: counter(c); color: var(--blaze); font-weight: 700; padding-top: 10px; }
+.cmds pre { margin: 0; }
+.cmds p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+footer { padding: 30px 0 50px; color: var(--faint); font-size: 13px; border-top: 1px solid var(--line); }
+@media (max-width: 860px) {
+  .pipe { grid-template-columns: 1fr; }
+  .op { transform: rotate(90deg); }
+  .trail { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18c3-1 4-4 6-4s3 3 6 3 4-3 6-4" fill="none" stroke="var(--blaze)" stroke-width="2" stroke-dasharray="3 2.5" stroke-linecap="round"/><circle cx="21" cy="12.5" r="2.4" fill="var(--blaze)"/></svg>TrailHound</div>
+  <nav><a href="#how">How it works</a><a href="#trail">Follow the trail</a><a href="#try">Try it</a><a href="report.html">Demo report</a><a href="https://github.com/RedaKarrach/trailhound">GitHub</a></nav>
+</header>
+
+<div class="hero">
+  <div class="kicker">Offline AWS CloudTrail forensics</div>
+  <h1>From a leaked key to a full blast-radius report.</h1>
+  <p class="lead">Give TrailHound your <b>CloudTrail log files</b> and the <b>ID of the leaked access key</b>. It works out what the attacker did, which new keys and users they made, what they touched, and what you need to clean up. It runs on your laptop; nothing is sent anywhere and it never needs AWS credentials.</p>
+
+  <div class="pipe" id="how" role="tablist" aria-label="How TrailHound works">
+    <button class="node" role="tab" data-k="logs" aria-selected="true"><span class="step">You bring</span><span class="title">CloudTrail log files</span><span class="hint">JSON or .json.gz, as AWS writes them to S3</span></button>
+    <div class="op" aria-hidden="true">+</div>
+    <button class="node" role="tab" data-k="key"><span class="step">You bring</span><span class="title">The key ID</span><span class="hint">AKIA…, the public half. Never the secret.</span></button>
+    <div class="op" aria-hidden="true">→</div>
+    <button class="node engine" role="tab" data-k="engine"><span class="step">On your machine</span><span class="title">TrailHound</span><span class="hint">loads, detects, follows the trail</span></button>
+    <div class="op" aria-hidden="true">→</div>
+    <button class="node" role="tab" data-k="report"><span class="step">You get</span><span class="title">The report</span><span class="hint">one HTML file, plus Markdown, JSON, STIX</span></button>
+  </div>
+  <div class="detail" id="detail" role="tabpanel" aria-live="polite"></div>
+</div>
+
+<section id="trail">
+  <h2>Follow the trail</h2>
+  <p class="sub">This is the demo investigation, step by step. One leaked key leads to {{ inv.leads | length }} identities, because the attacker kept making new credentials. Deleting only the first key would leave the rest working. Click a step, or use the buttons.</p>
+  <div class="trail">
+    <ol class="steps" id="steps"></ol>
+    <div class="card" id="card"></div>
+  </div>
+</section>
+
+<section id="try">
+  <h2>Try it</h2>
+  <p class="sub">Python 3.12+. The demo data is synthetic, so you can run all of this without an AWS account.</p>
+  <div class="cmds">
+    <div><div><pre>pip install git+https://github.com/RedaKarrach/trailhound</pre><p>Install (or <code>uv tool install</code> the same URL).</p></div></div>
+    <div><div><pre>trailhound simulate logs/</pre><p>Make a week of realistic CloudTrail logs with three hidden attacks. Skip this with your own logs.</p></div></div>
+    <div><div><pre>trailhound ingest logs/ --db case.duckdb</pre><p>Load the files. Works with S3 exports, event-history downloads and JSON Lines.</p></div></div>
+    <div><div><pre>trailhound report --db case.duckdb --access-key AKIA... --html report.html</pre><p>Investigate the key and write the report. <code>--principal</code> and <code>--ip</code> work too.</p></div></div>
+  </div>
+  <p style="margin-top:26px"><a class="btn" href="report.html">Open the demo report</a> &nbsp; <a class="btn ghost" href="https://github.com/RedaKarrach/trailhound">Source on GitHub</a></p>
+</section>
+
+<footer>
+  {{ d.generator }} · demo built {{ d.generated_at[:10] }} from {{ "{:,}".format(d.dataset.events) }} synthetic CloudTrail events (seeded, reproducible). For lab and educational use; all IPs are documentation ranges and the company is fictional. Companion tool: <a href="https://github.com/RedaKarrach/keyleak">keyleak</a> checks a live account; TrailHound reads the archived logs.
+</footer>
+</div>
+
+<script type="application/json" id="data">{{ landing | tojson }}</script>
+<script>
+(function () {
+  const L = JSON.parse(document.getElementById('data').textContent);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const panels = {
+    logs: '<h3>CloudTrail log files</h3><p>AWS records every API call made in your account (who, what, when, from which IP) as CloudTrail events. If a trail is set up, AWS writes them to an S3 bucket as small gzipped JSON files. Download that folder and point TrailHound at it.</p>' +
+      '<div class="chips"><span class="chip">S3 trail export (.json.gz)</span><span class="chip">Console event-history download</span><span class="chip">aws cloudtrail lookup-events output</span><span class="chip">JSON Lines</span></div>' +
+      '<p>One event from the demo, shortened:</p><pre>' + esc(L.sample) + '</pre>',
+    key: '<h3>The key ID</h3><p>An AWS access key has two halves. The <b>key ID</b> (starts with <code>AKIA</code>) is like a username: it appears in every log line the key produced, so it is what we search for. The <b>secret</b> is the password.</p>' +
+      '<p class="warn">Never paste the secret anywhere, including here or into TrailHound. It has no use for it.</p>' +
+      '<p>Where you get the ID: GitHub secret-scanning alerts, an AWS "compromised key" email, <a href="https://github.com/RedaKarrach/keyleak">keyleak</a>\'s output, or the commit where it leaked. In the demo it is <code>' + esc(L.key) + '</code>. No ID? Start from a user name (<code>--principal</code>) or an IP (<code>--ip</code>).</p>',
+    engine: '<h3>What TrailHound does</h3><ul>' +
+      '<li><b>Loads</b> all the files into a local database (DuckDB). A million events take about a minute on a laptop.</li>' +
+      '<li><b>Detects</b> attacker behaviour with ' + L.rules + ' rules mapped to MITRE ATT&amp;CK, and can import Sigma rules.</li>' +
+      '<li><b>Follows the trail</b>: everything the key did, then every key, user or role it created or assumed, and what those did in turn.</li>' +
+      '<li><b>Separates</b> what worked from what was denied, and lists every IP, user agent and resource involved.</li></ul>' +
+      '<p>It never connects to AWS. It only reads the files you give it.</p>',
+    report: '<h3>The report</h3><p>One HTML file you can open offline and send to your team, plus Markdown, JSON and a STIX 2.1 bundle for threat-intel tools. In the demo it found:</p>' +
+      '<div class="stats">' + L.stats.map((s) => '<div><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></div>').join('') + '</div>' +
+      '<ul><li>a verdict and an ATT&amp;CK kill chain</li><li>an interactive timeline and attack graph</li><li>every finding with its ATT&amp;CK technique</li><li>indicators to block, and a cleanup checklist with the exact AWS CLI commands</li></ul>' +
+      '<p><a class="btn" href="report.html">Open the demo report</a></p>',
+  };
+  const nodes = [...document.querySelectorAll('.node')];
+  const show = (k) => { nodes.forEach((n) => n.setAttribute('aria-selected', String(n.dataset.k === k))); document.getElementById('detail').innerHTML = panels[k]; };
+  nodes.forEach((n) => n.addEventListener('click', () => show(n.dataset.k)));
+  show('logs');
+
+  // follow the trail
+  let i = 0;
+  const stepsEl = document.getElementById('steps'), card = document.getElementById('card');
+  stepsEl.innerHTML = L.leads.map((l, k) => '<li data-i="' + k + '">' + esc(l.label) + '<small>' + esc(l.short_via) + '</small></li>').join('');
+  const items = [...stepsEl.children];
+  function render() {
+    const l = L.leads[i];
+    items.forEach((li, k) => { li.classList.toggle('on', k === i); li.classList.toggle('seen', k < i); });
+    card.innerHTML = '<div class="kicker">Step ' + (i + 1) + ' of ' + L.leads.length + (l.depth ? ' · ' + l.depth + ' hop' + (l.depth > 1 ? 's' : '') + ' from the leaked key' : ' · the leaked key') + '</div>' +
+      '<p class="who">' + esc(l.value) + '</p><p class="how">' + esc(l.story) + '</p>' +
+      '<div class="stats"><div><b>' + l.events + '</b><span>events</span></div><div><b>' + l.denied + '</b><span>denied</span></div><div><b>' + esc(l.first || '-') + '</b><span>first seen (UTC)</span></div></div>' +
+      (l.actions.length ? '<p class="how">What it did: ' + l.actions.map((a) => '<code>' + esc(a) + '</code>').join(', ') + '</p>' : '') +
+      '<div class="ctrl"><button class="small" id="prev">← Back</button><button class="small" id="next">' + (i === L.leads.length - 1 ? 'Open the full report →' : 'Next →') + '</button></div>';
+    document.getElementById('prev').onclick = () => { if (i > 0) { i--; render(); } };
+    document.getElementById('next').onclick = () => { if (i < L.leads.length - 1) { i++; render(); } else { location.href = 'report.html#scope'; } };
+  }
+  items.forEach((li) => li.addEventListener('click', () => { i = +li.dataset.i; render(); }));
+  render();
+})();
+</script>
+</body>
+</html>

@@ -154,5 +154,5 @@ def test_bad_keyleak_file(db: tuple[Path, Path, dict], tmp_path: Path) -> None:
 def test_demo(tmp_path: Path) -> None:
     r = runner.invoke(app, ["demo", str(tmp_path / "site")])
     assert r.exit_code == 0, r.output
-    for name in ("index.html", "report.md", "report.json", "stix-bundle.json", "ground_truth.json"):
+    for name in ("index.html", "report.html", "report.md", "report.json", "stix-bundle.json", "ground_truth.json"):
         assert (tmp_path / "site" / name).exists()

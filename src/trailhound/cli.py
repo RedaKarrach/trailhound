@@ -460,13 +460,15 @@ def demo(
             f"leaked access key {leaked}."
         )
         data = build(con, run.findings, rules, inv, title="TrailHound demo: leaked IAM user key", note=note)
-        (out_dir / "index.html").write_text(rr.html(data), encoding="utf-8")
+        (out_dir / "index.html").write_text(rr.landing(data), encoding="utf-8")
+        (out_dir / "report.html").write_text(rr.html(data), encoding="utf-8")
         (out_dir / "report.md").write_text(rr.markdown(data), encoding="utf-8")
         (out_dir / "report.json").write_text(rr.to_json(data), encoding="utf-8")
         (out_dir / "stix-bundle.json").write_text(st.dumps(data), encoding="utf-8")
         assert sim.ground_truth is not None
         (out_dir / "ground_truth.json").write_text(sim.ground_truth.read_text(encoding="utf-8"), encoding="utf-8")
-    out.print(f"demo written to {out_dir}/index.html ({stats.events:,} events, {len(run.findings)} findings)")
+    out.print(f"demo written to {out_dir}: index.html (overview) and report.html (the report)")
+    out.print(f"  {stats.events:,} events, {len(run.findings)} findings")
 
 
 def main() -> None:
