@@ -34,7 +34,7 @@ def main() -> None:
     if not tar_path.exists():
         print(f"downloading {URL} (~240 MB) ...", file=sys.stderr)
         sha = hashlib.sha256()
-        with urllib.request.urlopen(URL, timeout=60) as resp, tar_path.open("wb") as fh:  # noqa: S310
+        with urllib.request.urlopen(URL, timeout=60) as resp, tar_path.open("wb") as fh:
             while block := resp.read(1 << 20):
                 sha.update(block)
                 fh.write(block)

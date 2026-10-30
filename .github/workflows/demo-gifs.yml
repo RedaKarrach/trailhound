@@ -1,0 +1,35 @@
+name: demo-gifs
+
+# Regenerates docs/assets/demo.gif (VHS, from docs/demo.tape) and docs/assets/report.gif
+# (Playwright + ffmpeg) from real runs. Manual trigger; download the artifact and commit it.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gifs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --extra docs
+      - name: Put the trailhound command on PATH for VHS
+        run: echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - run: uv run playwright install --with-deps chromium
+      - name: Terminal GIF (VHS)
+        uses: charmbracelet/vhs-action@v2
+        with:
+          path: docs/demo.tape
+      - name: Report GIF (Playwright + ffmpeg)
+        run: |
+          uv run trailhound demo site
+          uv run python scripts/report_gif.py site/report.html docs/assets/report.gif
+      - run: ls -la docs/assets/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-gifs
+          path: docs/assets/*.gif

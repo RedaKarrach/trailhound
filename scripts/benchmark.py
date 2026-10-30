@@ -40,7 +40,7 @@ def machine() -> dict[str, object]:
         if sys.platform == "win32":
             ps = (
                 "$p=Get-CimInstance Win32_Processor; $c=Get-CimInstance Win32_ComputerSystem;"
-                "\"$($p.Name.Trim())|$($p.NumberOfCores)|$([math]::Round($c.TotalPhysicalMemory/1GB,1))\""
+                '"$($p.Name.Trim())|$($p.NumberOfCores)|$([math]::Round($c.TotalPhysicalMemory/1GB,1))"'
             )
             out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
             name, cores, ram = out.strip().split("|")
@@ -107,12 +107,16 @@ def main() -> None:
     print()
     print("| Step | Time |")
     print("| --- | --- |")
-    print(f"| Ingest {result['events']:,} events from {result['files']:,} gzipped S3-layout files | "
-          f"{result['ingest_seconds']} s |")
+    print(
+        f"| Ingest {result['events']:,} events from {result['files']:,} gzipped S3-layout files | "
+        f"{result['ingest_seconds']} s |"
+    )
     print(f"| Run {result['rules']} rules | {result['detect_seconds']} s |")
     print(f"| Investigate the leaked key (recursive pivots) | {result['investigate_seconds']} s |")
-    print(f"\nMachine: {m.get('cpu')} ({m.get('physical_cores')} cores / {m.get('logical_cpus')} threads), "
-          f"{m.get('ram_gb')} GB RAM, {m.get('os')}, Python {m.get('python')}, DuckDB {m.get('duckdb')}")
+    print(
+        f"\nMachine: {m.get('cpu')} ({m.get('physical_cores')} cores / {m.get('logical_cpus')} threads), "
+        f"{m.get('ram_gb')} GB RAM, {m.get('os')}, Python {m.get('python')}, DuckDB {m.get('duckdb')}"
+    )
 
 
 if __name__ == "__main__":

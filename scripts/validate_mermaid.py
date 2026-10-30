@@ -37,7 +37,8 @@ def main() -> int:
                 f"""async () => {{
                     try {{
                         await mermaid.parse({json.dumps(text)});
-                        const {{svg}} = await mermaid.render('m' + Math.random().toString(36).slice(2), {json.dumps(text)});
+                        const id = 'm' + Math.random().toString(36).slice(2);
+                        const {{svg}} = await mermaid.render(id, {json.dumps(text)});
                         return 'ok ' + svg.length;
                     }} catch (e) {{ return 'error ' + (e.message || e); }}
                 }}"""

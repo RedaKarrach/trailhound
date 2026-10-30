@@ -21,11 +21,13 @@ SUBDIR = "rules/cloud/aws/cloudtrail"
 
 
 def clone(dest: Path) -> tuple[Path, str]:
-    subprocess.run(["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", REPO, str(dest)],
-                   check=True)
+    subprocess.run(
+        ["git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", REPO, str(dest)], check=True
+    )
     subprocess.run(["git", "-C", str(dest), "sparse-checkout", "set", SUBDIR], check=True)
-    rev = subprocess.run(["git", "-C", str(dest), "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                         check=True).stdout.strip()
+    rev = subprocess.run(
+        ["git", "-C", str(dest), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
     return dest / SUBDIR, rev
 
 

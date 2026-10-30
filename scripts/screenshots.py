@@ -30,8 +30,9 @@ def main() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for name, section, theme, height in SHOTS:
-            page = browser.new_page(viewport={"width": 1440, "height": height}, device_scale_factor=1,
-                                    color_scheme=theme)  # type: ignore[arg-type]
+            page = browser.new_page(
+                viewport={"width": 1440, "height": height}, device_scale_factor=1, color_scheme=theme
+            )  # type: ignore[arg-type]
             page.goto(report.as_uri(), wait_until="networkidle")
             page.wait_for_function("window.cytoscape !== undefined && window.vis !== undefined")
             page.wait_for_timeout(1200)
