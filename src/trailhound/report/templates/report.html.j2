@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ d.case_id }} · {{ d.title }}</title>
+<meta name="generator" content="{{ d.generator }}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/vis-timeline/7.7.3/vis-timeline-graph2d.min.css">
+<style>
+/* Field-night (dark) is the default; manila (light) follows the OS or the toggle. */
+:root {
+  --bg: #141311; --panel: #1b1916; --ink: #ece6da; --muted: #9b9384; --faint: #6d665a; --line: #2f2b25;
+  --blaze: #ff6a13; --blaze-soft: rgba(255, 106, 19, .12);
+  --crit: #ff4d3d; --high: #ff8a2a; --med: #e7c14a; --low: #7fb77e; --info: #8a857b;
+  --ok: #7fb77e; --fail: #ff4d3d; --code: #221f1b; --dots: #2a2722;
+  --n-ip: #b79cff; --n-key: #ff6a13; --n-id: #5fb3d9; --n-res: #8a857b;
+  --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #efe8d8; --panel: #f7f2e7; --ink: #1f1b16; --muted: #6b6253; --faint: #9a8f7b; --line: #d6cab1;
+    --blaze: #d9480f; --blaze-soft: rgba(217, 72, 15, .10);
+    --crit: #b3261e; --high: #c45a10; --med: #9a7400; --low: #3f7a3c; --info: #7a705f;
+    --ok: #3f7a3c; --fail: #b3261e; --code: #ebe3d1; --dots: #ddd2bb;
+    --n-ip: #7048c8; --n-key: #d9480f; --n-id: #1f6f99; --n-res: #7a705f;
+  }
+}
+:root[data-theme="light"] {
+  --bg: #efe8d8; --panel: #f7f2e7; --ink: #1f1b16; --muted: #6b6253; --faint: #9a8f7b; --line: #d6cab1;
+  --blaze: #d9480f; --blaze-soft: rgba(217, 72, 15, .10);
+  --crit: #b3261e; --high: #c45a10; --med: #9a7400; --low: #3f7a3c; --info: #7a705f;
+  --ok: #3f7a3c; --fail: #b3261e; --code: #ebe3d1; --dots: #ddd2bb;
+  --n-ip: #7048c8; --n-key: #d9480f; --n-id: #1f6f99; --n-res: #7a705f;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--blaze); }
+.mono, code, td.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.ok { color: var(--ok); } .fail { color: var(--fail); }
+
+/* ---------- frame: case index on the left, file on the right ---------- */
+.frame { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+aside { position: sticky; top: 0; height: 100vh; overflow-y: auto; border-right: 1px solid var(--line); padding: 22px 18px; display: flex; flex-direction: column; gap: 18px; }
+.logo { font-family: var(--mono); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.logo svg { flex: none; }
+.casemeta { font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.7; }
+.casemeta b { color: var(--ink); font-weight: 500; }
+.index { list-style: none; margin: 0; padding: 0; counter-reset: idx; }
+.index li { counter-increment: idx; }
+.index a { display: flex; gap: 10px; align-items: baseline; padding: 5px 0 5px 8px; margin-left: -10px; color: var(--muted); text-decoration: none; font-size: 13px; letter-spacing: .02em; border-left: 2px solid transparent; }
+.index a::before { content: counter(idx, decimal-leading-zero); font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.index a:hover, .index a.on { color: var(--ink); border-left-color: var(--blaze); }
+.index a.on::before { color: var(--blaze); }
+.themebtn { margin-top: auto; align-self: flex-start; }
+main { padding: 0 44px 60px; max-width: 1240px; }
+
+/* ---------- hero ---------- */
+.hero { position: relative; padding: 38px 0 26px; border-bottom: 1px solid var(--line); }
+.kicker { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--blaze); }
+h1 { font-family: var(--sans); font-weight: 700; font-size: clamp(28px, 4vw, 42px); line-height: 1.1; margin: 10px 0 12px; max-width: 20ch; letter-spacing: -.02em; }
+.subject { font-family: var(--mono); font-size: 13px; color: var(--muted); max-width: 70ch; }
+.subject b { color: var(--ink); font-weight: 500; }
+.stamp { position: absolute; right: 0; top: 46px; transform: rotate(-5deg); border: 3px double var(--stamp, var(--crit)); color: var(--stamp, var(--crit));
+  font-family: var(--mono); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; font-size: 15px; padding: 8px 14px; text-align: center; line-height: 1.25; opacity: .92; }
+.stamp small { display: block; font-size: 9px; letter-spacing: .2em; font-weight: 500; opacity: .85; }
+.note { margin: 18px 0 0; padding: 10px 14px; border-left: 3px solid var(--blaze); background: var(--blaze-soft); max-width: 90ch; }
+.figures { display: flex; flex-wrap: wrap; margin-top: 26px; row-gap: 14px; }
+.fig { padding: 2px 22px 2px 0; margin-right: 22px; border-right: 1px solid var(--line); }
+.fig:last-child { border-right: 0; }
+.fig b { display: block; font-family: var(--mono); font-weight: 500; font-size: 28px; line-height: 1.1; }
+.fig span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.fig b.crit { color: var(--crit); } .fig b.high { color: var(--high); } .fig b.medium { color: var(--med); } .fig b.low { color: var(--low); }
+
+/* ---------- sections ---------- */
+section { padding: 34px 0 10px; border-bottom: 1px solid var(--line); }
+.sh { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
+.sh .no { font-family: var(--mono); color: var(--blaze); font-size: 13px; }
+h2 { font-family: var(--sans); font-weight: 600; font-size: 22px; margin: 0; line-height: 1.2; letter-spacing: -.01em; }
+.sh p { margin: 0; color: var(--muted); flex-basis: 100%; max-width: 95ch; }
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); font-weight: 600; margin: 24px 0 8px; }
+
+/* ---------- kill chain: the trail ---------- */
+.trail { overflow-x: auto; padding: 8px 0 18px; }
+.trail ol { list-style: none; display: grid; grid-template-columns: repeat(11, minmax(92px, 1fr)); margin: 0; padding: 0; min-width: 1012px; position: relative; }
+.trail ol::before { content: ""; position: absolute; left: 12px; right: 12px; top: 11px; border-top: 2px dashed var(--line); }
+.trail li { position: relative; padding-right: 8px; }
+.trail li.hit::before { content: ""; position: absolute; left: 12px; right: -12px; top: 11px; border-top: 2px solid color-mix(in srgb, var(--blaze) 55%, transparent); }
+.trail li.hit:last-child::before, .trail li.hit.end::before { display: none; }
+.trail .pin { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--faint); background: var(--bg); position: relative; z-index: 1; display: grid; place-items: center; font-family: var(--mono); font-size: 10px; color: var(--faint); }
+.trail li.hit .pin { border-color: var(--sevc); background: var(--sevc); color: var(--bg); font-weight: 600; box-shadow: 0 0 0 5px color-mix(in srgb, var(--sevc) 22%, transparent); }
+.trail .tac { margin-top: 10px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); font-weight: 600; line-height: 1.25; }
+.trail li.hit .tac { color: var(--ink); }
+.trail .when { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+.trail .techs { margin-top: 6px; display: flex; flex-direction: column; gap: 1px; }
+.trail .techs a { font-family: var(--mono); font-size: 10.5px; text-decoration: none; color: var(--ink); opacity: .8; }
+.trail .techs a:hover { color: var(--blaze); opacity: 1; }
+
+/* ---------- tags, tables, controls ---------- */
+.tag { display: inline-block; font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; border: 1px solid currentColor; border-radius: 2px; line-height: 18px; }
+.tag.critical { color: var(--crit); } .tag.high { color: var(--high); } .tag.medium { color: var(--med); } .tag.low { color: var(--low); } .tag.info { color: var(--info); }
+.att { font-family: var(--mono); font-size: 11px; text-decoration: none; margin-right: 6px; white-space: nowrap; }
+.pill { display: inline-block; font-family: var(--mono); font-size: 11px; padding: 0 6px; margin: 1px 4px 1px 0; background: var(--code); border-radius: 2px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+#f-table th { cursor: pointer; user-select: none; }
+th.sorted { color: var(--blaze); }
+#f-table tbody tr { box-shadow: inset 3px 0 0 var(--rowc, transparent); }
+#f-table td:first-child, #f-table th:first-child { padding-left: 12px; }
+#f-table td:nth-child(2), #f-table td:nth-child(8) { white-space: nowrap; }
+tbody tr:hover td { background: var(--blaze-soft); }
+.controls { display: flex; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; align-items: center; }
+input[type=search], select { background: transparent; color: var(--ink); border: 0; border-bottom: 1px solid var(--faint); padding: 5px 2px; font: 13px var(--sans); outline: none; }
+input[type=search]:focus, select:focus { border-bottom-color: var(--blaze); }
+select option { background: var(--panel); }
+button { background: transparent; color: var(--ink); border: 1px solid var(--line); padding: 4px 12px; font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; border-radius: 2px; }
+button:hover { border-color: var(--blaze); color: var(--blaze); }
+label { font-size: 13px; }
+
+/* ---------- timeline + graph canvases ---------- */
+#timeline { border: 1px solid var(--line); background: var(--panel); }
+.canvas { display: grid; grid-template-columns: minmax(0, 1fr) 300px; border: 1px solid var(--line); }
+#graph { height: 600px; background-color: var(--panel); background-image: radial-gradient(var(--dots) 1px, transparent 1px); background-size: 18px 18px; }
+.detail { border-left: 1px solid var(--line); padding: 14px; overflow: auto; max-height: 600px; font-size: 13px; background: var(--panel); }
+.detail pre, #tl-detail pre { white-space: pre-wrap; word-break: break-all; background: var(--code); padding: 8px; font: 11px/1.5 var(--mono); }
+#tl-detail { border: 1px solid var(--line); border-top: 0; padding: 12px 14px; background: var(--panel); display: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.vis-timeline { border: 0 !important; font-family: var(--sans); }
+.vis-labelset .vis-label, .vis-time-axis .vis-text { color: var(--muted) !important; }
+.vis-labelset .vis-label { font-family: var(--mono); font-size: 11px; }
+.vis-panel.vis-left, .vis-panel.vis-center, .vis-panel.vis-top, .vis-panel.vis-bottom, .vis-labelset .vis-label, .vis-foreground .vis-group, .vis-time-axis .vis-grid.vis-minor, .vis-time-axis .vis-grid.vis-major { border-color: var(--line) !important; }
+.vis-item.vis-point.ev-ok .vis-dot, .vis-item.ev-ok { border-color: var(--ok); background: var(--ok); }
+.vis-item.vis-point.ev-fail .vis-dot, .vis-item.ev-fail { border-color: var(--fail); background: var(--fail); }
+.vis-item.vis-background.f-critical { background: color-mix(in srgb, var(--crit) 16%, transparent); }
+.vis-item.vis-background.f-high { background: color-mix(in srgb, var(--high) 12%, transparent); }
+.vis-item.vis-background.f-medium, .vis-item.vis-background.f-low, .vis-item.vis-background.f-info { background: color-mix(in srgb, var(--med) 7%, transparent); }
+.vis-item.vis-range.f-critical, .vis-item.vis-point.f-critical .vis-dot { background: var(--crit); border-color: var(--crit); color: var(--bg); }
+.vis-item.vis-range.f-high, .vis-item.vis-point.f-high .vis-dot { background: var(--high); border-color: var(--high); color: var(--bg); }
+.vis-item.vis-range.f-medium, .vis-item.vis-point.f-medium .vis-dot { background: var(--med); border-color: var(--med); color: var(--bg); }
+.vis-item.vis-range.f-low, .vis-item.vis-point.f-low .vis-dot { background: var(--low); border-color: var(--low); color: var(--bg); }
+.vis-tooltip { font-family: var(--mono) !important; font-size: 11px !important; background: var(--panel) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; border-radius: 0 !important; }
+
+/* ---------- blast radius + iocs + checklist ---------- */
+.cols { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.chain { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.chain b { color: var(--ink); font-weight: 500; }
+.ioc { font-family: var(--mono); font-size: 12.5px; padding: 3px 0; border-bottom: 1px dashed var(--line); word-break: break-all; }
+.tasks { list-style: none; margin: 0; padding: 0; counter-reset: task; }
+.tasks li.task { counter-increment: task; display: grid; grid-template-columns: 34px 22px minmax(0, 1fr); gap: 4px; padding: 9px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.tasks li.task::before { content: counter(task, decimal-leading-zero); font-family: var(--mono); font-size: 11px; color: var(--faint); padding-top: 2px; }
+.tasks input { accent-color: var(--blaze); margin-top: 3px; }
+.tasks li.task:has(input:checked) .txt { text-decoration: line-through; color: var(--faint); }
+.tasks code { display: block; margin-top: 5px; background: var(--code); padding: 5px 8px; white-space: pre-wrap; word-break: break-all; font-size: 11.5px; }
+.tasks li.phase { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--blaze); padding: 22px 0 6px; }
+footer { padding: 26px 0 0; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+
+@media (max-width: 980px) {
+  .frame { grid-template-columns: 1fr; }
+  aside { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 16px; }
+  .index { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .index a { margin-left: 0; padding-left: 0; border-left: 0; }
+  .themebtn { margin-top: 0; }
+  main { padding: 0 16px 40px; }
+  .stamp { position: static; display: inline-block; margin-top: 16px; }
+  .canvas { grid-template-columns: 1fr; }
+  .detail { border-left: 0; border-top: 1px solid var(--line); }
+  #graph { height: 440px; }
+}
+</style>
+</head>
+<body>
+{% set inv = d.investigation %}
+{% set sevvar = {"critical": "var(--crit)", "high": "var(--high)", "medium": "var(--med)", "low": "var(--low)", "info": "var(--info)"} %}
+{% set stampc = {"critical": "var(--crit)", "high": "var(--crit)", "medium": "var(--med)"}.get(d.worst_severity, "var(--low)") %}
+<div class="frame">
+<aside>
+  <div class="logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18c3-1 4-4 6-4s3 3 6 3 4-3 6-4" fill="none" stroke="var(--blaze)" stroke-width="2" stroke-dasharray="3 2.5" stroke-linecap="round"/><circle cx="21" cy="12.5" r="2.4" fill="var(--blaze)"/></svg>
+    TrailHound
+  </div>
+  <div class="casemeta">
+    Case&nbsp;&nbsp; <b>{{ d.case_id }}</b><br>
+    Events <b>{{ "{:,}".format(d.dataset.events) }}</b><br>
+    From&nbsp;&nbsp; <b>{{ (d.dataset.first or "")[:16] | replace("T", " ") }}</b><br>
+    To&nbsp;&nbsp;&nbsp;&nbsp; <b>{{ (d.dataset.last or "")[:16] | replace("T", " ") }}</b><br>
+    Built&nbsp; <b>{{ d.generated_at[:16] | replace("T", " ") }}</b>
+  </div>
+  <ol class="index">
+    <li><a href="#summary">Summary</a></li>
+    <li><a href="#killchain">Kill chain</a></li>
+    <li><a href="#timeline-sec">Timeline</a></li>
+    <li><a href="#graph-sec">Attack path</a></li>
+    <li><a href="#findings">Findings</a></li>
+    {% if inv %}<li><a href="#scope">Blast radius</a></li>{% endif %}
+    <li><a href="#iocs">Indicators</a></li>
+    <li><a href="#checklist">Response</a></li>
+  </ol>
+  <button id="theme" class="themebtn" type="button">Day / night</button>
+</aside>
+
+<main>
+<header class="hero" id="summary">
+  <div class="kicker">Case file {{ d.case_id }} · CloudTrail forensics</div>
+  <h1>{{ d.title }}</h1>
+  <div class="subject">
+    {% if inv %}Subject {% for s in inv.seeds %}<b>{{ s }}</b>{% if not loop.last %}, {% endif %}{% endfor %} · active <b>{{ (inv.summary.first_seen or "")[:16] | replace("T", " ") }}</b> → <b>{{ (inv.summary.last_seen or "")[:16] | replace("T", " ") }}</b> UTC
+    {% else %}Account-wide detection run over {{ d.dataset.identities }} identities{% endif %}
+  </div>
+  <div class="stamp" style="--stamp: {{ stampc }}"><small>verdict (heuristic)</small>{{ d.verdict }}</div>
+  {% if d.note %}<p class="note">{{ d.note }}</p>{% endif %}
+  <div class="figures">
+    {% if inv %}{% set s = inv.summary %}
+    <div class="fig"><b>{{ s.events }}</b><span>events in scope</span></div>
+    <div class="fig"><b class="crit">{{ s.failed }}</b><span>denied</span></div>
+    <div class="fig"><b>{{ s.leads }}</b><span>identities followed</span></div>
+    <div class="fig"><b>{{ s.access_keys }}</b><span>access keys</span></div>
+    <div class="fig"><b>{{ s.source_ips }}</b><span>source IPs</span></div>
+    {% endif %}
+    <div class="fig"><b class="crit">{{ d.summary.by_severity.critical }}</b><span>critical</span></div>
+    <div class="fig"><b class="high">{{ d.summary.by_severity.high }}</b><span>high</span></div>
+    <div class="fig"><b class="medium">{{ d.summary.by_severity.medium }}</b><span>medium</span></div>
+    <div class="fig"><b class="low">{{ d.summary.by_severity.low }}</b><span>low</span></div>
+  </div>
+</header>
+
+<section id="killchain">
+  <div class="sh"><span class="no">02</span><h2>Kill chain</h2><p>ATT&amp;CK tactics reached {{ "inside the blast radius" if inv else "across all findings" }}, in kill-chain order, with the first time each was seen (UTC).</p></div>
+  <div class="trail"><ol>
+  {% set kc = d.summary.killchain %}
+  {% for k in kc %}
+    <li class="{{ 'hit' if k.count else '' }}{{ ' end' if k.count and (loop.last or not kc[loop.index].count) else '' }}" style="--sevc: {{ sevvar.get(k.worst, 'var(--faint)') }}">
+      <div class="pin">{{ k.count if k.count else "" }}</div>
+      <div class="tac">{{ k.tactic | replace("-", " ") }}</div>
+      {% if k.count %}<div class="when">{{ k.first_seen[5:16] | replace("T", " ") }}</div>
+      <div class="techs">{% for t in k.techniques %}<a href="https://attack.mitre.org/techniques/{{ t | replace('.', '/') }}/" target="_blank" rel="noopener">{{ t }}</a>{% endfor %}</div>{% endif %}
+    </li>
+  {% endfor %}
+  </ol></div>
+</section>
+
+<section id="timeline-sec">
+  <div class="sh"><span class="no">03</span><h2>Timeline</h2><p>{% if inv %}Every event in the blast radius, one lane per identity followed. Green succeeded, red denied; shaded bands are findings. It opens on the suspicious window: scroll to zoom, drag to pan, click an event to read it.{% else %}Findings over time, one lane per identity.{% endif %}</p></div>
+  <div class="controls"><button type="button" id="tl-fit">Show all</button><button type="button" id="tl-focus">Suspicious window</button><span id="tl-status" class="muted mono"></span></div>
+  <div id="timeline"></div>
+  <div id="tl-detail"></div>
+</section>
+
+<section id="graph-sec">
+  <div class="sh"><span class="no">04</span><h2>Attack path</h2><p>{% if inv %}Who did what to which resource. Orange dashed edges are the trail: credentials and identities created or issued during the incident.{% else %}Run with --access-key, --principal or --ip to draw an attack path.{% endif %}</p></div>
+  {% if inv %}
+  <div class="legend">
+    <span><i class="sw" style="background:var(--n-ip);transform:rotate(45deg)"></i>IP address</span>
+    <span><i class="sw" style="background:var(--n-key)"></i>access key</span>
+    <span><i class="sw" style="background:var(--n-id);border-radius:50%"></i>identity</span>
+    <span><i class="sw" style="background:var(--n-res)"></i>resource / service</span>
+    <span class="ok">— succeeded</span><span class="fail">— only denied</span>
+  </div>
+  <div class="controls"><button type="button" id="g-fit">Fit</button><button type="button" id="g-layout">Re-layout</button><span class="muted mono" id="g-status"></span></div>
+  <div class="canvas"><div id="graph"></div><div id="g-detail" class="detail"><span class="muted">Select a node or an edge to see the actions behind it.</span></div></div>
+  {% endif %}
+</section>
+
+<section id="findings">
+  <div class="sh"><span class="no">05</span><h2>Findings</h2><p>{{ d.findings | length }} findings from {{ d.rules | length }} rules{% if inv %}; {{ inv.findings | length }} touch the blast radius{% endif %}. Click a column to sort.</p></div>
+  <div class="controls">
+    <input type="search" id="f-q" placeholder="filter: rule, identity, IP, T-number" size="32">
+    <select id="f-sev"><option value="">every severity</option>{% for s in ["critical","high","medium","low","info"] %}<option>{{ s }}</option>{% endfor %}</select>
+    {% if inv %}<label><input type="checkbox" id="f-scope"> blast radius only</label>{% endif %}
+    <span id="f-count" class="muted mono"></span>
+  </div>
+  <div class="tablewrap"><table id="f-table">
+    <thead><tr><th data-k="sev">Sev</th><th data-k="rule">Rule</th><th data-k="title">Finding</th><th>ATT&amp;CK</th><th data-k="actor">Identity / group</th><th data-k="ips">Source IP</th><th data-k="n">Events</th><th data-k="first">First seen</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+{% if inv %}
+<section id="scope">
+  <div class="sh"><span class="no">06</span><h2>Blast radius</h2><p>Everything the subject did, and everything it created that then acted on its own.</p></div>
+  <h3>Identities followed</h3>
+  <div class="tablewrap"><table><tr><th>Depth</th><th>Lead</th><th>How we got here</th><th>Events</th><th>Denied</th><th>First</th><th>Last</th></tr>
+  {% for l in inv.leads %}<tr><td class="mono">{{ l.depth }}</td><td class="mono">{{ l.lead }}</td><td>{{ l.via }}</td><td class="mono">{{ l.event_count }}</td><td class="mono {{ 'fail' if l.failed_count else '' }}">{{ l.failed_count }}</td><td class="mono">{{ (l.first_seen or "")[:19] | replace("T", " ") }}</td><td class="mono">{{ (l.last_seen or "")[:19] | replace("T", " ") }}</td></tr>{% endfor %}
+  </table></div>
+  {% if inv.skipped_leads %}<p class="note">Not followed (depth limit): {% for s in inv.skipped_leads %}<span class="pill">{{ s.lead }}</span>{% endfor %}</p>{% endif %}
+  <h3>Created or changed (clean these up)</h3>
+  <div class="tablewrap"><table><tr><th>What</th><th>Name</th><th>Event</th><th>When</th><th>By</th></tr>
+  {% for c in inv.created %}<tr><td>{{ c.type }}</td><td class="mono">{{ c.name }}{% if c.target %} → {{ c.target }}{% endif %}</td><td class="mono">{{ c.event }}</td><td class="mono">{{ c.time[:19] | replace("T", " ") }}</td><td class="mono">{{ c.by }}</td></tr>{% endfor %}
+  </table></div>
+  <h3>Actions</h3>
+  <div class="tablewrap"><table><tr><th>Service</th><th>Action</th><th>Total</th><th>OK</th><th>Denied</th><th>First</th><th>Last</th></tr>
+  {% for a in inv.actions %}<tr><td class="mono">{{ a.event_source | replace(".amazonaws.com", "") }}</td><td>{{ a.event_name }}</td><td class="mono">{{ a.count }}</td><td class="mono ok">{{ a.success }}</td><td class="mono {{ 'fail' if a.denied else '' }}">{{ a.denied }}</td><td class="mono">{{ a.first[:19] | replace("T", " ") }}</td><td class="mono">{{ a.last[:19] | replace("T", " ") }}</td></tr>{% endfor %}
+  </table></div>
+  <h3>Resources touched</h3>
+  <div class="tablewrap"><table><tr><th>Type</th><th>Resource</th><th>Actions</th><th>OK</th><th>Denied</th></tr>
+  {% for r in inv.resources %}<tr><td>{{ r.type }}</td><td class="mono">{{ r.name }}{% if r.objects_read %} <span class="pill" style="color:var(--crit)">{{ r.objects_read }} objects read</span>{% endif %}</td><td>{% for k, v in r.actions.items() %}<span class="pill">{{ k }} ×{{ v }}</span>{% endfor %}</td><td class="mono">{{ r.success }}</td><td class="mono">{{ r.denied }}</td></tr>{% endfor %}
+  </table></div>
+  <div class="cols">
+    <div><h3>Source IPs</h3><div class="tablewrap"><table><tr><th>IP</th><th>Events</th><th>Denied</th><th>First</th></tr>
+    {% for r in inv.source_ips %}<tr><td class="mono">{{ r.value }}</td><td class="mono">{{ r.count }}</td><td class="mono">{{ r.failed }}</td><td class="mono">{{ r.first[:19] | replace("T", " ") }}</td></tr>{% endfor %}</table></div></div>
+    <div><h3>Access keys and where they came from</h3><div class="tablewrap"><table><tr><th>Key</th><th>Events</th><th>Origin</th></tr>
+    {% for r in inv.access_keys %}<tr><td class="mono">{{ r.value }}</td><td class="mono">{{ r.count }}</td><td class="chain">{% for o in r.origin %}<b>{{ o.issued_by_event or "pre-existing" }}</b>{% if o.issued_by %} by {{ o.issued_by | replace("arn:aws:iam::", "") | replace("arn:aws:sts::", "") }}{% endif %}{% if not loop.last %} ← {% endif %}{% endfor %}</td></tr>{% endfor %}</table></div></div>
+  </div>
+  <h3>User agents (command suffix stripped)</h3>
+  <div class="tablewrap"><table>{% for r in inv.user_agents %}<tr><td class="mono">{{ r.value }}</td><td class="mono">{{ r.count }}</td></tr>{% endfor %}</table></div>
+</section>
+{% endif %}
+
+<section id="iocs">
+  <div class="sh"><span class="no">{{ "07" if inv else "06" }}</span><h2>Indicators</h2><p>IPs and keys from medium-or-worse findings{% if inv %} and from the blast radius{% endif %}. Hunt for them in other accounts and block what is not yours.</p></div>
+  <div class="controls"><button type="button" id="ioc-copy">Copy all</button><span class="muted mono" id="ioc-status"></span></div>
+  <div class="cols">
+    <div><h3>IP addresses</h3>{% for i in d.iocs.ip %}<div class="ioc">{{ i.value }}</div>{% else %}<span class="muted">none</span>{% endfor %}</div>
+    <div><h3>Access keys</h3>{% for i in d.iocs.access_key %}<div class="ioc">{{ i.value }}</div>{% else %}<span class="muted">none</span>{% endfor %}</div>
+    <div><h3>Created by the attacker</h3>{% for c in d.iocs.created %}<div class="ioc">{{ c.type }}: {{ c.name }}</div>{% else %}<span class="muted">none</span>{% endfor %}</div>
+  </div>
+  {% if d.iocs.user_agent %}<h3>User agents</h3>{% for u in d.iocs.user_agent %}<div class="ioc">{{ u.value }}</div>{% endfor %}{% endif %}
+</section>
+
+<section id="checklist">
+  <div class="sh"><span class="no">{{ "08" if inv else "07" }}</span><h2>Response</h2><p>Containment and remediation, generated from the findings and from what the attacker created. Ticks are kept in this browser only.</p></div>
+  <ul class="tasks">
+  {% set ns = namespace(phase="") %}
+  {% for item in d.checklist %}
+    {% if item.phase != ns.phase %}{% set ns.phase = item.phase %}<li class="phase">{{ item.phase }}</li>{% endif %}
+    <li class="task"><input type="checkbox" id="ck{{ loop.index }}" data-id="{{ loop.index }}"><label for="ck{{ loop.index }}" class="txt">{{ item.text }}{% if item.command %}<code>{{ item.command }}</code>{% endif %}</label></li>
+  {% endfor %}
+  </ul>
+</section>
+<footer>{{ d.generator }} · offline CloudTrail forensics · github.com/RedaKarrach/trailhound</footer>
+</main>
+</div>
+
+<script type="application/json" id="th-data">{{ d | tojson }}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/vis-timeline/7.7.3/vis-timeline-graph2d.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
+<script>
+(function () {
+  const D = JSON.parse(document.getElementById('th-data').textContent);
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } } };
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  // theme
+  const savedTheme = store.get('th-theme');
+  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  $('#theme').addEventListener('click', () => {
+    const isDark = css('--bg') === '#141311';
+    document.documentElement.dataset.theme = isDark ? 'light' : 'dark';
+    store.set('th-theme', document.documentElement.dataset.theme);
+    if (window.__cy) styleGraph(window.__cy);
+  });
+
+  // index highlight
+  const links = [...document.querySelectorAll('.index a')];
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) links.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id));
+    }), {rootMargin: '-30% 0px -60% 0px'});
+    links.forEach((a) => { const t = document.querySelector(a.getAttribute('href')); if (t) io.observe(t); });
+  }
+
+  // findings
+  const sevRank = {critical: 4, high: 3, medium: 2, low: 1, info: 0};
+  const sevVar = {critical: '--crit', high: '--high', medium: '--med', low: '--low', info: '--info'};
+  const scopeIds = new Set((D.investigation ? D.investigation.findings : []).map((f) => f.id));
+  let sortKey = 'sev', sortDir = -1;
+  const val = (f, k) => ({sev: sevRank[f.severity] * 1e13 - Date.parse(f.first_seen) / 1000, rule: f.rule_id, title: f.title,
+    actor: f.group, ips: f.source_ips.join(','), n: f.event_count, first: f.first_seen}[k]);
+  function renderFindings() {
+    const q = ($('#f-q').value || '').toLowerCase(), sev = $('#f-sev').value, only = $('#f-scope') && $('#f-scope').checked;
+    const list = D.findings.filter((f) => (!sev || f.severity === sev) && (!only || scopeIds.has(f.id)) &&
+      (!q || JSON.stringify([f.rule_id, f.title, f.group, f.actors, f.source_ips, f.techniques.map((t) => t.id)]).toLowerCase().includes(q)))
+      .sort((a, b) => (val(a, sortKey) > val(b, sortKey) ? 1 : val(a, sortKey) < val(b, sortKey) ? -1 : 0) * sortDir);
+    $('#f-count').textContent = list.length + ' / ' + D.findings.length;
+    document.querySelectorAll('#f-table th').forEach((th) => th.classList.toggle('sorted', th.dataset.k === sortKey));
+    $('#f-table tbody').innerHTML = list.map((f) => '<tr style="--rowc: var(' + sevVar[f.severity] + ')"><td><span class="tag ' + f.severity + '">' + f.severity.slice(0, 4) + '</span></td>' +
+      '<td class="mono">' + esc(f.rule_id) + '</td><td>' + esc(f.title) + (f.failed_count ? ' <span class="pill fail">' + f.failed_count + ' denied</span>' : '') + '</td>' +
+      '<td>' + f.techniques.map((t) => '<a class="att" target="_blank" rel="noopener" href="' + esc(t.url) + '" title="' + esc(t.name) + '">' + esc(t.id) + '</a>').join('') + '</td>' +
+      '<td class="mono" style="max-width:300px;word-break:break-all">' + esc(f.group) + '</td><td class="mono">' + f.source_ips.slice(0, 3).map(esc).join('<br>') + (f.source_ips.length > 3 ? '<br>+' + (f.source_ips.length - 3) : '') + '</td>' +
+      '<td class="mono">' + f.event_count + '</td><td class="mono">' + esc(f.first_seen.slice(0, 19).replace('T', ' ')) + '</td></tr>').join('');
+  }
+  document.querySelectorAll('#f-table th[data-k]').forEach((th) => th.addEventListener('click', () => {
+    const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : (k === 'sev' || k === 'n' ? -1 : 1); sortKey = k; renderFindings();
+  }));
+  ['#f-q', '#f-sev', '#f-scope'].forEach((s) => { const el = $(s); if (el) el.addEventListener('input', renderFindings); });
+  if (D.investigation && $('#f-scope')) $('#f-scope').checked = true;
+  renderFindings();
+
+  // checklist
+  const ckKey = 'th-check-' + D.case_id;
+  const ticked = new Set(JSON.parse(store.get(ckKey) || '[]'));
+  document.querySelectorAll('.tasks input').forEach((cb) => {
+    cb.checked = ticked.has(cb.dataset.id);
+    cb.addEventListener('change', () => { cb.checked ? ticked.add(cb.dataset.id) : ticked.delete(cb.dataset.id); store.set(ckKey, JSON.stringify([...ticked])); });
+  });
+
+  // iocs
+  $('#ioc-copy').addEventListener('click', () => {
+    const text = [...document.querySelectorAll('.ioc')].map((e) => e.textContent).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
+      () => { $('#ioc-status').textContent = 'copied'; }, () => { $('#ioc-status').textContent = 'copy failed; select the text instead'; });
+  });
+
+  // timeline
+  if (window.vis && D.timeline) {
+    const T = D.timeline, items = [], groups = [];
+    const short = (g) => g.length > 30 ? g.slice(0, 12) + '…' + g.slice(-16) : g;
+    if (T.events.length) {
+      T.groups.forEach((g) => groups.push({id: g, content: esc(short(g)), title: esc(g)}));
+      T.events.forEach((e, i) => items.push({id: 'e' + i, group: e.lead || '-', start: e.time, type: 'point',
+        className: e.success ? 'ev-ok' : 'ev-fail', title: esc(e.name + (e.success ? '' : ' (' + e.error_code + ')') + ' · ' + e.source_ip), ev: e}));
+      T.findings.forEach((f, i) => items.push({id: 'f' + i, start: f.start, end: f.end === f.start ? new Date(Date.parse(f.end) + 60000).toISOString() : f.end,
+        type: 'background', className: 'f-' + f.severity, title: esc(f.title)}));
+    } else {
+      [...new Set(T.findings.map((f) => f.group))].forEach((g) => groups.push({id: g, content: esc(short(g.split('/').pop())), title: esc(g)}));
+      T.findings.forEach((f, i) => items.push({id: 'f' + i, group: f.group, start: f.start, end: f.end === f.start ? undefined : f.end,
+        type: f.end === f.start ? 'point' : 'range', content: esc(f.title), className: 'f-' + f.severity, title: esc(f.severity + ': ' + f.title)}));
+    }
+    const opts = {stack: false, maxHeight: 520, zoomMin: 1000, tooltip: {followMouse: true}, orientation: 'top'};
+    let focus = null;
+    if (T.findings.length) {
+      const lo = Math.min(...T.findings.map((f) => Date.parse(f.start))), hi = Math.max(...T.findings.map((f) => Date.parse(f.end)));
+      const pad = Math.max((hi - lo) * 0.08, 5 * 60000);
+      focus = [new Date(lo - pad), new Date(hi + pad)];
+      opts.start = focus[0]; opts.end = focus[1];
+    }
+    const ds = new vis.DataSet(items);
+    const tl = new vis.Timeline($('#timeline'), ds, new vis.DataSet(groups), opts);
+    $('#tl-fit').addEventListener('click', () => tl.fit());
+    $('#tl-focus').addEventListener('click', () => focus && tl.setWindow(focus[0], focus[1]));
+    $('#tl-status').textContent = items.length + ' items' + (D.investigation && D.investigation.timeline_truncated ? ' (truncated)' : '');
+    tl.on('select', (p) => {
+      const it = p.items.length ? ds.get(p.items[0]) : null;
+      if (!it || !it.ev) return;
+      const e = it.ev, box = $('#tl-detail');
+      box.style.display = 'block';
+      box.innerHTML = '<b>' + esc(e.name) + '</b> <span class="tag ' + (e.success ? 'low' : 'critical') + '">' + (e.success ? 'ok' : esc(e.error_code)) + '</span>' +
+        '<div class="mono muted" style="margin-top:4px">' + esc(e.time) + ' · ' + esc(e.source) + ' · ' + esc(e.region) + ' · ' + esc(e.source_ip) + '<br>' + esc(e.actor) + ' · ' + esc(e.access_key_id) + '</div>' +
+        '<pre>' + esc(JSON.stringify(e.request, null, 2)) + '</pre>';
+    });
+  } else if (D.timeline) { $('#timeline').innerHTML = '<p class="muted" style="padding:12px">Timeline library did not load (offline?). The tables have the same data.</p>'; }
+
+  // graph
+  function styleGraph(cy) {
+    cy.style([
+      {selector: 'node', style: {'label': 'data(label)', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 8, 'color': css('--muted'),
+        'text-valign': 'bottom', 'text-margin-y': 4, 'width': 14, 'height': 14, 'background-color': css('--n-res'), 'shape': 'round-rectangle',
+        'text-wrap': 'ellipsis', 'text-max-width': 130}},
+      {selector: 'node[kind="ip"]', style: {'background-color': css('--n-ip'), 'shape': 'diamond', 'width': 24, 'height': 24, 'color': css('--ink'), 'font-size': 9}},
+      {selector: 'node[kind="key"]', style: {'background-color': css('--n-key'), 'shape': 'rectangle', 'width': 20, 'height': 12, 'color': css('--ink'), 'font-size': 9}},
+      {selector: 'node[kind="identity"]', style: {'background-color': css('--n-id'), 'shape': 'ellipse', 'width': 22, 'height': 22, 'color': css('--ink'), 'font-size': 9}},
+      {selector: 'node[?seed]', style: {'border-width': 3, 'border-color': css('--crit'), 'width': 30, 'height': 18}},
+      {selector: 'node[?created]', style: {'border-width': 2, 'border-color': css('--blaze'), 'border-style': 'dashed'}},
+      {selector: 'node[?suspicious]', style: {'border-width': 2, 'border-color': css('--crit')}},
+      {selector: 'edge', style: {'width': 1, 'line-color': css('--line'), 'target-arrow-color': css('--line'), 'target-arrow-shape': 'triangle', 'arrow-scale': .7,
+        'curve-style': 'bezier', 'label': 'data(label)', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 6.5, 'color': css('--faint'), 'text-rotation': 'autorotate'}},
+      {selector: 'edge[kind="action"][success>0]', style: {'line-color': css('--ok'), 'target-arrow-color': css('--ok'), 'opacity': .75}},
+      {selector: 'edge[kind="action"][success=0]', style: {'line-color': css('--fail'), 'target-arrow-color': css('--fail'), 'opacity': .75}},
+      {selector: 'edge[kind="pivot"]', style: {'line-style': 'dashed', 'width': 3, 'line-color': css('--blaze'), 'target-arrow-color': css('--blaze'), 'color': css('--blaze'), 'font-size': 8}},
+      {selector: ':selected', style: {'overlay-color': css('--blaze'), 'overlay-opacity': 0.2}},
+    ]);
+  }
+  if (D.investigation && window.cytoscape) {
+    const G = D.investigation.graph;
+    const cy = window.__cy = cytoscape({container: $('#graph'), elements: [...G.nodes, ...G.edges], wheelSensitivity: 0.25});
+    styleGraph(cy);
+    const rank = {ip: 4, key: 3, identity: 2, resource: 1};
+    const layout = () => {
+      // Deterministic start (rings by node kind), then a force-directed pass from those positions.
+      cy.layout({name: 'concentric', animate: false, concentric: (n) => rank[n.data('kind')] || 0, levelWidth: () => 1, minNodeSpacing: 30}).run();
+      cy.layout({name: 'cose', animate: false, randomize: false, nodeRepulsion: () => 14000, idealEdgeLength: () => 80, numIter: 1500, padding: 28}).run();
+    };
+    const refit = () => { cy.resize(); cy.fit(undefined, 28); };
+    layout();
+    refit();
+    // The container can change size after first paint (web fonts, viewport); fit again when it does.
+    window.addEventListener('load', refit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
+    if ('ResizeObserver' in window) new ResizeObserver(refit).observe($('#graph'));
+    $('#g-fit').addEventListener('click', refit);
+    $('#g-layout').addEventListener('click', layout);
+    $('#g-status').textContent = G.nodes.length + ' nodes · ' + G.edges.length + ' edges' + (G.truncated ? ' (truncated)' : '');
+    cy.on('tap', 'node, edge', (evt) => {
+      const d = evt.target.data();
+      let html;
+      if (evt.target.isEdge()) {
+        html = '<div class="kicker">' + esc(d.kind) + '</div><b>' + esc(d.source.replace(/^\w+:/, '')) + '</b><br>→ <b>' + esc(d.target.replace(/^\w+:/, '')) + '</b>' +
+          '<p><span class="ok">' + d.success + ' ok</span> · <span class="fail">' + d.failed + ' denied</span><br><span class="mono muted">' + esc(d.first.slice(0, 19)) + ' → ' + esc(d.last.slice(0, 19)) + '</span></p>' +
+          Object.entries(d.actions).map(([k, v]) => '<span class="pill">' + esc(k) + ' ×' + v + '</span>').join('');
+      } else {
+        html = '<div class="kicker">' + esc(d.rtype || d.kind) + (d.seed ? ' · seed' : '') + (d.created ? ' · created in incident' : '') + '</div><b>' + esc(d.label) + '</b>' +
+          (d.arn ? '<p class="mono muted" style="word-break:break-all">' + esc(d.arn) + '</p>' : '') + '<p class="muted">' + evt.target.connectedEdges().length + ' connections</p>';
+      }
+      $('#g-detail').innerHTML = html;
+    });
+  } else if (D.investigation) { $('#graph').innerHTML = '<p class="muted" style="padding:12px">Graph library did not load (offline?). The blast-radius tables have the same data.</p>'; }
+})();
+</script>
+</body>
+</html>
