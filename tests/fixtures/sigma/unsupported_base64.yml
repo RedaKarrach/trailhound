@@ -1,0 +1,10 @@
+title: Base64 Policy
+id: 3f6f0a2e-3c1e-4b8a-9a55-7c1f0e0b1a06
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    requestParameters.policyDocument|base64offset|contains: 'Action'
+  condition: selection
+level: low

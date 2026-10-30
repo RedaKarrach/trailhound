@@ -1,0 +1,10 @@
+title: Windows Thing
+id: 3f6f0a2e-3c1e-4b8a-9a55-7c1f0e0b1a07
+logsource:
+  product: windows
+  category: process_creation
+detection:
+  selection:
+    Image|endswith: '\cmd.exe'
+  condition: selection
+level: low

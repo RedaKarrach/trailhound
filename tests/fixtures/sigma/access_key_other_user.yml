@@ -1,0 +1,20 @@
+title: AWS IAM Access Key Created For Another User Via Wildcard
+id: 3f6f0a2e-3c1e-4b8a-9a55-7c1f0e0b1a03
+status: test
+description: Uses a wildcard event name and a field reference filter.
+author: TrailHound tests
+date: 2026-10-30
+tags:
+  - attack.persistence
+  - attack.t1098.001
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventSource: iam.amazonaws.com
+    eventName: 'CreateAccess*'
+  filter_self:
+    requestParameters.userName|fieldref: userIdentity.userName
+  condition: selection and not filter_self
+level: medium

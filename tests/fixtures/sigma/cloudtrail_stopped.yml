@@ -1,0 +1,22 @@
+title: AWS CloudTrail Stopped Or Deleted
+id: 3f6f0a2e-3c1e-4b8a-9a55-7c1f0e0b1a01
+status: test
+description: Written for TrailHound's tests in Sigma format; detects a trail being stopped or deleted.
+author: TrailHound tests
+date: 2026-10-30
+tags:
+  - attack.defense-evasion
+  - attack.t1562.008
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    eventSource: cloudtrail.amazonaws.com
+    eventName:
+      - StopLogging
+      - DeleteTrail
+  condition: selection
+falsepositives:
+  - Planned trail changes
+level: high

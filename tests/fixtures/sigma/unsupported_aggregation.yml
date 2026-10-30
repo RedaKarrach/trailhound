@@ -1,0 +1,10 @@
+title: Many Access Denied
+id: 3f6f0a2e-3c1e-4b8a-9a55-7c1f0e0b1a05
+logsource:
+  product: aws
+  service: cloudtrail
+detection:
+  selection:
+    errorCode: AccessDenied
+  condition: selection | count() by sourceIPAddress > 10
+level: low
