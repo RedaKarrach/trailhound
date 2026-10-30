@@ -1,0 +1,89 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trailhound"
+version = "0.1.0"
+description = "Offline AWS CloudTrail forensic investigator. From a leaked key to a full blast-radius report."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Reda Karrach" }]
+requires-python = ">=3.12"
+keywords = ["aws", "cloudtrail", "dfir", "incident-response", "threat-hunting", "sigma", "mitre-attack"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
+dependencies = [
+    "duckdb>=1.1",
+    "typer>=0.12",
+    "rich>=13.7",
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "types-PyYAML>=6.0",
+    "stix2>=3.0",
+]
+docs = ["playwright>=1.45"]
+
+[project.urls]
+Homepage = "https://redakarrach.github.io/trailhound/"
+Repository = "https://github.com/RedaKarrach/trailhound"
+Changelog = "https://github.com/RedaKarrach/trailhound/blob/main/CHANGELOG.md"
+
+[project.scripts]
+trailhound = "trailhound.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trailhound"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["slow: larger synthetic datasets"]
+
+[tool.coverage.run]
+source = ["trailhound"]
+omit = ["*/trailhound/__main__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PTH", "N"]
+ignore = ["B008", "RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PTH"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+files = ["src/trailhound"]
+
+[[tool.mypy.overrides]]
+module = ["duckdb.*"]
+ignore_missing_imports = true
