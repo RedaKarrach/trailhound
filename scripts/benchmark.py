@@ -42,7 +42,8 @@ def machine() -> dict[str, object]:
                 "$p=Get-CimInstance Win32_Processor; $c=Get-CimInstance Win32_ComputerSystem;"
                 '"$($p.Name.Trim())|$($p.NumberOfCores)|$([math]::Round($c.TotalPhysicalMemory/1GB,1))"'
             )
-            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
+            exe = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            out = subprocess.run([str(exe), "-NoProfile", "-Command", ps], capture_output=True, text=True).stdout
             name, cores, ram = out.strip().split("|")
             info.update(cpu=name, physical_cores=int(cores), ram_gb=float(ram))
         elif sys.platform == "linux":
