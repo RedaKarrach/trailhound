@@ -38,7 +38,9 @@ def _case(tmp: Path, scenarios: tuple[str, ...]) -> Case:
     con = connect()
     ingest(con, [logs])
     rules = load_rules()
-    findings = run_rules(con, rules).findings
+    run = run_rules(con, rules)
+    assert not run.errors, run.errors
+    findings = run.findings
     truth = json.loads((logs / "ground_truth.json").read_text(encoding="utf-8"))
     return Case(logs, con, rules, findings, truth)
 

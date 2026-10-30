@@ -28,6 +28,7 @@ EXPECTED = {
         "T1530",
         "T1537",
         "T1562.008",
+        "T1098",
     },
     "ec2-imds-credential-theft": {"T1552.005", "T1078.004", "T1530", "T1555.006"},
     "root-console-login-no-mfa": {"T1078.004", "T1136.003", "T1098.001", "T1098.003", "T1556.006"},
@@ -67,6 +68,7 @@ def test_leaked_key_rule_coverage(case: Case) -> None:
         "TH-040",
         "TH-041",
         "TH-042",
+        "TH-027",
     } <= rules
 
 
@@ -112,3 +114,40 @@ def test_rule_errors_are_reported_not_raised(case: Case) -> None:
     broken = type(broken)(**{**broken.__dict__, "id": "BROKEN", "where": "no_such_column = 1"})
     run = run_rules(case.con, [broken], store=False)
     assert "BROKEN" in run.errors and not run.findings
+
+
+def test_logging_gaps(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import json as _json
+    from datetime import datetime, timedelta
+
+    from trailhound.detect.engine import detect_gaps
+    from trailhound.ingest import connect, ingest
+
+    t0 = datetime(2026, 10, 1)
+    times = [t0 + timedelta(minutes=5 * i) for i in range(60)] + [
+        t0 + timedelta(hours=8, minutes=5 * i) for i in range(60)
+    ]
+    recs = [
+        {
+            "eventID": f"e{i}",
+            "eventTime": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "eventName": "Describe",
+            "eventSource": "ec2.amazonaws.com",
+            "recipientAccountId": "111122223333",
+            "userIdentity": {"type": "IAMUser", "arn": "arn:aws:iam::111122223333:user/x"},
+        }
+        for i, t in enumerate(times)
+    ]
+    f = tmp_path / "g.jsonl"
+    f.write_text("\n".join(_json.dumps(r) for r in recs), encoding="utf-8")
+    con = connect()
+    ingest(con, [f])
+    gaps = detect_gaps(con)
+    assert len(gaps) == 1 and gaps[0].rule_id == "TH-GAP" and "3h" in gaps[0].title
+    assert gaps[0].techniques == ["T1562.008"]
+    assert detect_gaps(con, min_gap=6 * 3600) == []
+
+
+def test_no_gaps_in_busy_simulated_accounts(case: Case, baseline: Case) -> None:
+    assert not [f for f in case.findings if f.rule_id == "TH-GAP"]
+    assert not [f for f in baseline.findings if f.rule_id == "TH-GAP"]

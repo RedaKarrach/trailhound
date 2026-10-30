@@ -33,9 +33,9 @@ def test_report_data(case: Case) -> None:
     keys = {i["value"] for i in d["iocs"]["access_key"]}
     assert set(s["access_keys"]) <= keys
     texts = " ".join(i["text"] for i in d["checklist"])
-    assert "backup-svc-2" in texts and "sys-maintenance-update" in texts and "Revoke active sessions" in texts
+    assert "backup-svc-2" in texts and "sys-maintenance-update" in texts and "Revoke every session" in texts
     phases = [i["phase"] for i in d["checklist"]]
-    assert phases == sorted(phases, key=["contain", "eradicate", "review", "recover", "lessons"].index)
+    assert phases == sorted(phases, key=["revoke", "eradicate", "review", "recover", "lessons"].index)
 
 
 def test_html_is_self_contained_and_escaped(case: Case) -> None:

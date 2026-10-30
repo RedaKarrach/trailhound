@@ -230,3 +230,80 @@ def test_resource_extraction() -> None:
     assert extract(None, "not json", [1, {"type": "AWS::KMS::Key", "ARN": "arn:aws:kms:r:1:key/k"}]) == [
         ("kms-key", "arn:aws:kms:r:1:key/k")
     ]
+
+
+SEEDS = {
+    "leaked-iam-user-key": lambda s: [Lead("access_key", s["access_keys"][0])],
+    "root-console-login-no-mfa": lambda s: leads_from_args([], ["root"], []),
+    "ec2-imds-credential-theft": lambda s: leads_from_args([], [s["compromised"][0]], []),
+}
+
+
+@pytest.mark.parametrize("sid", sorted(SEEDS))
+def test_pivot_finds_every_attacker_created_key_user_and_session(case: Case, sid: str) -> None:
+    s = case.scenario(sid)
+    inv = Investigator(case.con, findings=case.findings).run(SEEDS[sid](s))
+    leads = {(lr.lead.kind, lr.lead.value): lr for lr in inv.leads}
+    for key in s["created_access_keys"]:
+        assert leads[("access_key", key)].confidence == "high", key  # logged credential issuance
+    for user in s["created_users"]:
+        assert leads[("user", user)].confidence == "medium", user  # attacker-created identity
+    for rs in s["role_sessions"]:
+        if ("access_key", rs["access_key"]) in leads:
+            lr = leads[("access_key", rs["access_key"])]
+            assert lr.confidence == "high" and lr.role_arn == rs["role"] and lr.session_name == rs["session"]
+        else:
+            assert leads[("principal", rs["arn"])].confidence == "medium"
+    d = inv.to_dict()
+    assert set(s["privilege_changes"]) <= {p["event_id"] for p in d["privilege_changes"]}
+    targets = " ".join(r["target"] + " " + r["action"] for r in d["revoke"])
+    for key in s["created_access_keys"]:
+        assert key in targets
+    for user in s["created_users"]:
+        assert user in targets
+    for rs in s["role_sessions"]:
+        assert rs["role"].rsplit("/", 1)[-1] in targets
+    assert all(r["confidence"] in {"high", "medium", "low"} and r["command"] for r in d["revoke"])
+
+
+def test_leaked_key_revoke_list_covers_more_than_the_key(case: Case) -> None:
+    s = case.scenario("leaked-iam-user-key")
+    inv = Investigator(case.con, findings=case.findings).run([Lead("access_key", s["access_keys"][0])])
+    revoke = inv.revoke_list()
+    kinds = {r["kind"] for r in revoke}
+    assert {
+        "access-key",
+        "role-sessions",
+        "iam-user",
+        "privilege-change",
+        "lambda-function",
+        "bucket-policy",
+        "trail-StopLogging",
+    } <= kinds
+    assert revoke[0]["target"] == "AKIAIOSFODNN7EXAMPLE" or any(r["target"] == "AKIAIOSFODNN7EXAMPLE" for r in revoke)
+    trust = next(r for r in revoke if "UpdateAssumeRolePolicy" in r["target"])
+    assert "update-assume-role-policy" in trust["command"]
+    logging = inv.to_dict()["logging"]["events"]
+    assert {e["event"] for e in logging} == {"StopLogging", "DeleteTrail", "PutEventSelectors"}
+
+
+def test_weak_correlation_is_low_confidence_and_never_merged(case: Case) -> None:
+    s = case.scenario("leaked-iam-user-key")
+    alice_key = s["created_access_keys"][0]
+    inv = Investigator(case.con, max_depth=0).run([Lead("access_key", s["access_keys"][0])])
+    assert all(e["access_key_id"] != alice_key for e in inv.events)  # not merged
+    corr = {c["actor"]: c for c in inv.correlated}
+    alice = corr["arn:aws:iam::111122223333:user/alice"]
+    assert alice["confidence"] == "low" and alice_key in alice["access_keys"] and alice["source_ip"] == "203.0.113.66"
+    edges = inv.to_dict()["graph"]["edges"]
+    assert any(e["data"]["kind"] == "correlated" and e["data"]["confidence"] == "low" for e in edges)
+
+
+def test_graph_edges_carry_confidence(case: Case) -> None:
+    s = case.scenario("leaked-iam-user-key")
+    g = Investigator(case.con).run([Lead("access_key", s["access_keys"][0])]).to_dict()["graph"]
+    conf = {e["data"]["kind"]: set() for e in g["edges"]}
+    for e in g["edges"]:
+        conf[e["data"]["kind"]].add(e["data"]["confidence"])
+    assert conf["pivot"] == {"high", "medium"}
+    assert conf["privilege"] == {"high"}
