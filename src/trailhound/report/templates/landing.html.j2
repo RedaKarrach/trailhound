@@ -30,9 +30,19 @@ header.top { display: flex; align-items: center; gap: 10px; padding: 18px 0; }
 header.top nav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; }
 header.top nav a { color: var(--muted); text-decoration: none; }
 header.top nav a:hover { color: var(--ink); }
-.hero { padding: 48px 0 20px; }
+.hero { padding: 40px 0 20px; }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 36px; align-items: center; }
+.flow { font-family: var(--code-font); font-size: 14px; background: var(--code); border-left: 3px solid var(--blaze); padding: 12px 14px; margin: 18px 0 0; line-height: 1.7; }
+.flow b { color: var(--blaze); font-weight: 600; }
+.cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; align-items: center; }
+.btn.big { font-size: 17px; padding: 14px 24px; box-shadow: 0 0 0 4px var(--blaze-soft); }
+.shot { display: block; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.45); transition: transform .2s; }
+.shot:hover { transform: translateY(-3px); }
+.shot img { display: block; width: 100%; height: auto; }
+.shot-cap { font-size: 12px; color: var(--faint); margin-top: 8px; text-align: center; }
+.companion { font-size: 14px; color: var(--muted); margin-top: 14px; }
 .kicker { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--blaze); font-weight: 600; }
-h1 { font-size: clamp(32px, 5.4vw, 56px); line-height: 1.05; letter-spacing: -.025em; margin: 10px 0 14px; max-width: 18ch; }
+h1 { font-size: clamp(30px, 4.2vw, 48px); line-height: 1.06; letter-spacing: -.025em; margin: 10px 0 14px; max-width: 16ch; }
 .lead { font-size: 19px; color: var(--muted); max-width: 60ch; margin: 0; }
 .lead b { color: var(--ink); font-weight: 600; }
 h2 { font-size: 26px; letter-spacing: -.015em; margin: 0 0 6px; }
@@ -82,13 +92,14 @@ pre { background: var(--code); padding: 12px 14px; border-radius: 4px; overflow-
 button.small { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; font: 600 13px var(--sans); cursor: pointer; }
 button.small:hover { border-color: var(--blaze); color: var(--blaze); }
 .cmds { display: grid; gap: 10px; counter-reset: c; }
-.cmds div { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; counter-increment: c; }
-.cmds div::before { content: counter(c); color: var(--blaze); font-weight: 700; padding-top: 10px; }
+.cmds > div { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; counter-increment: c; }
+.cmds > div::before { content: counter(c); color: var(--blaze); font-weight: 700; padding-top: 10px; }
 .cmds pre { margin: 0; }
 .cmds p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
 footer { padding: 30px 0 50px; color: var(--faint); font-size: 13px; border-top: 1px solid var(--line); }
 @media (max-width: 860px) {
   .pipe { grid-template-columns: 1fr; }
+  .hero-grid { grid-template-columns: 1fr; }
   .op { transform: rotate(90deg); }
   .trail { grid-template-columns: 1fr; }
 }
@@ -97,16 +108,30 @@ footer { padding: 30px 0 50px; color: var(--faint); font-size: 13px; border-top:
 <body>
 <div class="wrap">
 <header class="top">
-  <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18c3-1 4-4 6-4s3 3 6 3 4-3 6-4" fill="none" stroke="var(--blaze)" stroke-width="2" stroke-dasharray="3 2.5" stroke-linecap="round"/><circle cx="21" cy="12.5" r="2.4" fill="var(--blaze)"/></svg>TrailHound</div>
-  <nav><a href="#how">How it works</a><a href="#trail">Follow the trail</a><a href="#try">Try it</a><a href="report.html">Demo report</a><a href="https://github.com/RedaKarrach/trailhound">GitHub</a></nav>
+  <div class="logo"><svg width="26" height="26" viewBox="0 0 256 256" aria-hidden="true"><g fill="var(--blaze)"><circle cx="46" cy="214" r="9" opacity=".4"/><circle cx="72" cy="192" r="11" opacity=".65"/></g><g transform="rotate(18 150 118)" stroke="var(--blaze)" stroke-width="12" fill="none"><path d="M150 104 c-26 0 -48 22 -52 44 c-3 18 10 28 26 26 c10 -1 17 -6 26 -6 c9 0 16 5 26 6 c16 2 29 -8 26 -26 c-4 -22 -26 -44 -52 -44z"/><ellipse cx="104" cy="96" rx="13" ry="17"/><ellipse cx="132" cy="70" rx="13" ry="18"/><ellipse cx="168" cy="70" rx="13" ry="18"/><ellipse cx="196" cy="96" rx="13" ry="17"/></g></svg>TrailHound</div>
+  <nav><a href="report.html"><b style="color:var(--blaze)">Live demo report</b></a><a href="#how">How it works</a><a href="#trail">Follow the trail</a><a href="#try">Try it</a><a href="https://github.com/RedaKarrach/trailhound">GitHub</a></nav>
 </header>
 
 <div class="hero">
-  <div class="kicker">Offline AWS CloudTrail forensics</div>
-  <h1>From a leaked key to a full blast-radius report.</h1>
-  <p class="lead">Give TrailHound your <b>CloudTrail log files</b> and the <b>ID of the leaked access key</b>. It works out what the attacker did, which new keys and users they made, what they touched, and what you need to clean up. It runs on your laptop on log files; if you have no files, it can fetch them itself with your own read-only AWS access. It never uses the leaked key.</p>
+  <div class="hero-grid">
+    <div>
+      <div class="kicker">AWS CloudTrail forensics, on your laptop</div>
+      <h1>From a leaked key to a full blast-radius report.</h1>
+      <p class="lead">Give TrailHound your <b>CloudTrail log files</b> and the <b>ID of the leaked access key</b>. It shows what the attacker did, every key, role and user they created, and everything you must revoke.</p>
+      <div class="flow"><b>CloudTrail log files</b> (JSON/.gz) + <b>the key ID</b> (AKIA…, not the secret)<br>→ <b>TrailHound</b> → <b>report</b></div>
+      <div class="cta"><a class="btn big" href="report.html">Open the live demo report →</a><a class="btn ghost" href="#try">Run it yourself</a></div>
+      <p class="companion">Companion to <a href="https://github.com/RedaKarrach/keyleak">keyleak</a>: keyleak detects and disables the leaked key, TrailHound shows what was done with it.</p>
+    </div>
+    <div>
+      <a class="shot" href="report.html" aria-label="Open the live demo report"><img src="https://raw.githubusercontent.com/RedaKarrach/trailhound/main/docs/assets/report.gif" alt="The TrailHound report: kill chain, timeline, attack graph and revoke list" loading="eager"></a>
+      <div class="shot-cap">The real report from this demo: kill chain, timeline, attack graph, revoke list. Click to open it.</div>
+    </div>
+  </div>
 
-  <div class="pipe" id="how" role="tablist" aria-label="How TrailHound works">
+  <h2 style="margin-top:46px">How it works</h2>
+  <p class="sub">Click each step.</p>
+
+  <div class="pipe" id="how" role="tablist" aria-label="How TrailHound works" style="margin-top:6px">
     <button class="node" role="tab" data-k="logs" aria-selected="true"><span class="step">You bring</span><span class="title">CloudTrail log files</span><span class="hint">JSON or .json.gz, as AWS writes them to S3</span></button>
     <div class="op" aria-hidden="true">+</div>
     <button class="node" role="tab" data-k="key"><span class="step">You bring</span><span class="title">The key ID</span><span class="hint">AKIA…, the public half. Never the secret.</span></button>
