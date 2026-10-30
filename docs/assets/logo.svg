@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="TrailHound logo: a hound's paw print following a trail">
+  <defs>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#080504"/>
+
+  <!-- the trail it is following: fading prints, bottom left -->
+  <g fill="#ff6a13" filter="url(#glow)">
+    <circle cx="46" cy="214" r="5" opacity="0.4"/>
+    <circle cx="68" cy="196" r="6" opacity="0.6"/>
+    <circle cx="92" cy="182" r="7" opacity="0.8"/>
+  </g>
+
+  <!-- the paw -->
+  <g transform="rotate(18 150 118)" stroke="#ff6a13" stroke-linejoin="round" filter="url(#glow)">
+    <path d="M150 104 c-26 0 -48 22 -52 44 c-3 18 10 28 26 26 c10 -1 17 -6 26 -6 c9 0 16 5 26 6 c16 2 29 -8 26 -26 c-4 -22 -26 -44 -52 -44z"
+          fill="#1c0d05" stroke-width="9"/>
+    <ellipse cx="104" cy="96" rx="13" ry="17" fill="#1c0d05" stroke-width="7" transform="rotate(-24 104 96)"/>
+    <ellipse cx="132" cy="70" rx="13" ry="18" fill="#1c0d05" stroke-width="7" transform="rotate(-8 132 70)"/>
+    <ellipse cx="168" cy="70" rx="13" ry="18" fill="#1c0d05" stroke-width="7" transform="rotate(8 168 70)"/>
+    <ellipse cx="196" cy="96" rx="13" ry="17" fill="#1c0d05" stroke-width="7" transform="rotate(24 196 96)"/>
+  </g>
+</svg>
