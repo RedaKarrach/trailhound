@@ -1,44 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 230" width="1000" height="230" role="img" aria-label="TrailHound">
-  <defs>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="3" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-  </defs>
-  <rect width="1000" height="230" rx="36" fill="#080504"/>
-
-  <!-- mark: a hound's paw print following a trail -->
-  <g transform="translate(14,4) scale(0.74)">
-    <g fill="#ff6a13" filter="url(#glow)">
-      <circle cx="46" cy="214" r="5" opacity="0.4"/>
-      <circle cx="68" cy="196" r="6" opacity="0.6"/>
-      <circle cx="92" cy="182" r="7" opacity="0.8"/>
-    </g>
-    <g transform="rotate(18 150 118)" stroke="#ff6a13" stroke-linejoin="round" filter="url(#glow)">
-      <path d="M150 104 c-26 0 -48 22 -52 44 c-3 18 10 28 26 26 c10 -1 17 -6 26 -6 c9 0 16 5 26 6 c16 2 29 -8 26 -26 c-4 -22 -26 -44 -52 -44z"
-            fill="#1c0d05" stroke-width="9"/>
-      <ellipse cx="104" cy="96" rx="13" ry="17" fill="#1c0d05" stroke-width="7" transform="rotate(-24 104 96)"/>
-      <ellipse cx="132" cy="70" rx="13" ry="18" fill="#1c0d05" stroke-width="7" transform="rotate(-8 132 70)"/>
-      <ellipse cx="168" cy="70" rx="13" ry="18" fill="#1c0d05" stroke-width="7" transform="rotate(8 168 70)"/>
-      <ellipse cx="196" cy="96" rx="13" ry="17" fill="#1c0d05" stroke-width="7" transform="rotate(24 196 96)"/>
-    </g>
-  </g>
-
-  <!-- wordmark as one run, so the words stay together in any font: the trail is bright, the hound is darker -->
-  <text x="236" y="134" font-family="'IBM Plex Mono', ui-monospace, Menlo, Consolas, 'Liberation Mono', monospace" font-weight="700" font-size="100" filter="url(#glow)"><tspan fill="#ff6a13">trail</tspan><tspan fill="#b8480c">hound</tspan></text>
-  <text x="240" y="174" font-family="'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace" font-size="17" fill="#7e6f63" letter-spacing="2.5">FROM A LEAKED KEY TO A FULL BLAST-RADIUS REPORT</text>
-
-  <!-- motif: the trail. It starts where keyleak (green) hands over, then branches at every pivot -->
-  <path d="M240 204 H952" fill="none" stroke="#5a2a0c" stroke-width="6" stroke-linecap="round"/>
-  <path d="M520 204 L556 188 M700 204 L736 188 M700 204 L736 220" fill="none" stroke="#5a2a0c" stroke-width="5" stroke-linecap="round"/>
-  <circle cx="240" cy="204" r="7" fill="#39ff8a" filter="url(#glow)"/>
-  <g fill="#ff6a13" filter="url(#glow)">
-    <circle cx="380" cy="204" r="7"/>
-    <circle cx="520" cy="204" r="7"/>
-    <circle cx="556" cy="188" r="5"/>
-    <circle cx="700" cy="204" r="7"/>
-    <circle cx="736" cy="188" r="5"/>
-    <circle cx="736" cy="220" r="5"/>
-    <circle cx="952" cy="204" r="7"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 200" width="860" height="200" role="img" aria-label="trailhound">
+<rect x="0.5" y="0.5" width="859" height="199" rx="24" fill="#120c10" stroke="#2b1d24"/>
+<g transform="translate(101.23,40.0) scale(0.9375)">
+<rect x="0.5" y="0.5" width="127" height="127" rx="28" fill="#1a1217" stroke="#2b1d24"/>
+<circle cx="74" cy="54" r="26" fill="none" stroke="#f1e7d6" stroke-width="7"/>
+<path d="M93,73 L108,88" fill="none" stroke="#f1e7d6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="24" cy="104" r="4.5" fill="#d8bb8b"/>
+<circle cx="38" cy="90" r="4.5" fill="#d8bb8b"/>
+<circle cx="52" cy="76" r="5" fill="#d8bb8b"/>
+<circle cx="74" cy="54" r="6" fill="#d8bb8b"/>
+</g>
+  <path transform="translate(261.23,129.9) scale(1.55)" d="M7,-50 V-10 Q7,0 17,0 H21 M0,-36 H20" fill="none" stroke="#f1e7d6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(312.38,129.9) scale(1.55)" d="M0,0 V-36 M0,-22 Q0,-36 14,-36 H20" fill="none" stroke="#f1e7d6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(363.53,129.9) scale(1.55)" d="M12,-36 H14 Q26,-36 26,-24 V-12 Q26,0 14,0 H12 Q0,0 0,-12 V-24 Q0,-36 12,-36 Z M26,-36 V0" fill="none" stroke="#f1e7d6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(423.98,129.9) scale(1.55)" d="M0,-36 V0" fill="none" stroke="#f1e7d6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="423.98" cy="52.40" r="7.13" fill="#f1e7d6"/>
+  <path transform="translate(444.12,129.9) scale(1.55)" d="M0,-54 V-9 Q0,0 9,0" fill="none" stroke="#f1e7d6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(476.68,129.9) scale(1.55)" d="M0,-54 V0 M0,-24 Q0,-36 12,-36 H14 Q26,-36 26,-24 V0" fill="none" stroke="#d8bb8b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(537.12,129.9) scale(1.55)" d="M12,-36 H14 Q26,-36 26,-24 V-12 Q26,0 14,0 H12 Q0,0 0,-12 V-24 Q0,-36 12,-36 Z" fill="none" stroke="#d8bb8b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(597.58,129.9) scale(1.55)" d="M0,-36 V-12 Q0,0 12,0 H14 Q26,0 26,-12 M26,-36 V0" fill="none" stroke="#d8bb8b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(658.03,129.9) scale(1.55)" d="M0,0 V-36 M0,-24 Q0,-36 12,-36 H14 Q26,-36 26,-24 V0" fill="none" stroke="#d8bb8b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path transform="translate(718.48,129.9) scale(1.55)" d="M12,-36 H14 Q26,-36 26,-24 V-12 Q26,0 14,0 H12 Q0,0 0,-12 V-24 Q0,-36 12,-36 Z M26,-54 V0" fill="none" stroke="#d8bb8b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
