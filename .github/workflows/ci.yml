@@ -32,3 +32,80 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: uv sync --locked --extra dev
       - run: uv run pytest --cov=trailhound --cov-report=term --cov-fail-under=80
+
+  action:
+    name: GitHub Action on simulated logs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Generate a week of labelled CloudTrail logs
+        run: |
+          python -m pip install --disable-pip-version-check --quiet .
+          trailhound simulate simulated-logs --no-ingest
+
+      - name: Investigate the leaked key with the action
+        id: investigate
+        uses: ./
+        with:
+          logs: simulated-logs
+          access-key: AKIAIOSFODNN7EXAMPLE
+          sigma: tests/fixtures/sigma
+          case: action-investigate
+          artifact-name: trailhound-action-investigate
+      - name: Check the investigation
+        env:
+          MODE: ${{ steps.investigate.outputs.mode }}
+          CASE_DIR: ${{ steps.investigate.outputs.case-dir }}
+          REPORT: ${{ steps.investigate.outputs.report-path }}
+          MARKDOWN: ${{ steps.investigate.outputs.markdown-path }}
+          JSON_REPORT: ${{ steps.investigate.outputs.json-path }}
+          STIX: ${{ steps.investigate.outputs.stix-path }}
+          COUNT: ${{ steps.investigate.outputs.findings-count }}
+          HIGHEST: ${{ steps.investigate.outputs.highest-severity }}
+          FAILING: ${{ steps.investigate.outputs.failing-count }}
+        run: |
+          python - <<'EOF'
+          import json, os
+          from pathlib import Path
+          e = os.environ
+          print({k: e[k] for k in ("MODE", "CASE_DIR", "REPORT", "COUNT", "HIGHEST", "FAILING")})
+          assert e["MODE"] == "investigate" and e["CASE_DIR"] == "cases/action-investigate"
+          assert int(e["COUNT"]) > 0 and e["HIGHEST"] == "critical" and e["FAILING"] == "0"
+          assert "<html" in Path(e["REPORT"]).read_text(encoding="utf-8").lower()
+          assert Path(e["MARKDOWN"]).read_text(encoding="utf-8").startswith("# TrailHound")
+          report = json.loads(Path(e["JSON_REPORT"]).read_text(encoding="utf-8"))
+          revoked = {r["target"] for r in report["investigation"]["revoke"]}
+          assert "AKIAIOSFODNN7EXAMPLE" in revoked, revoked
+          rules = {f["rule_id"] for f in report["findings"]}
+          assert {"TH-040", "TH-041"} <= rules and any(r.startswith("SIGMA-") for r in rules), rules
+          assert json.loads(Path(e["STIX"]).read_text(encoding="utf-8"))["type"] == "bundle"
+          EOF
+
+      - name: Hunt without a starting point, failing on critical findings
+        id: hunt
+        continue-on-error: true
+        uses: ./
+        with:
+          logs: simulated-logs
+          case: action-hunt
+          fail-on: critical
+          upload: "false"
+      - name: Check the hunt failed on its findings
+        env:
+          OUTCOME: ${{ steps.hunt.outcome }}
+          MODE: ${{ steps.hunt.outputs.mode }}
+          REPORT: ${{ steps.hunt.outputs.report-path }}
+          COUNT: ${{ steps.hunt.outputs.findings-count }}
+          FAILING: ${{ steps.hunt.outputs.failing-count }}
+        run: |
+          echo "outcome $OUTCOME, mode $MODE, $COUNT findings, $FAILING critical, report $REPORT"
+          test "$OUTCOME" = failure
+          test "$MODE" = hunt
+          test -s "$REPORT"
+          test "$COUNT" -gt 0
+          test "$FAILING" -gt 0

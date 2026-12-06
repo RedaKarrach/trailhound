@@ -45,6 +45,87 @@ trailhound investigate --access-key AKIAIOSFODNN7EXAMPLE
 
 ![The HTML report: kill chain, timeline, attack graph and revoke list](docs/assets/report.gif)
 
+## Run it in GitHub Actions
+
+When a key leaks, the first hours go into reading CloudTrail by hand: which calls the key made, which roles it
+assumed, which keys and users it created, what else now has to be revoked. The TrailHound action does that
+inside a workflow, on CloudTrail files you have already exported into the workspace, and leaves the report as a
+workflow artifact and a summary on the run page.
+
+The action never needs AWS credentials. It does not call AWS; it only reads the log files you give it.
+
+```yaml
+# .github/workflows/trailhound.yml
+name: trailhound
+on:
+  workflow_dispatch:
+    inputs:
+      access-key:
+        description: Leaked access key ID (AKIA... or ASIA..., never the secret)
+        required: false
+      principal:
+        description: IAM user name, ARN or root
+        required: false
+      ip:
+        description: Source IP address
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  investigate:
+    runs-on: ubuntu-latest
+    steps:
+      # Put the exported CloudTrail files in the workspace. Replace this step with however you
+      # export them; here, the AWS CLI reads the trail bucket with credentials you configure for
+      # this step only. The TrailHound step below gets none.
+      - name: Fetch the CloudTrail export
+        env:
+          TRAIL_BUCKET: ${{ vars.TRAIL_BUCKET }}
+        run: aws s3 sync "s3://$TRAIL_BUCKET/AWSLogs/" cloudtrail-logs/
+
+      - uses: RedaKarrach/trailhound@v0.2.0
+        with:
+          logs: cloudtrail-logs
+          access-key: ${{ inputs.access-key }}
+          principal: ${{ inputs.principal }}
+          ip: ${{ inputs.ip }}
+          fail-on: none
+```
+
+With a key, principal or IP, the action follows it across every credential and identity it led to and writes
+the blast radius and revoke list. With none (for example on a `schedule`), it runs every rule over the logs,
+plus logging-gap detection, and reports the findings. Either way it ingests the files, runs the 36 built-in
+rules mapped to MITRE ATT&CK (and any Sigma or extra rules you pass), and writes `report.html`, `report.md`,
+`report.json`, `stix-bundle.json` and `findings.json` to `cases/<case>/`. The start of the Markdown report
+(severity counts, logging gaps and, when investigating, the blast radius and revoke list) goes to the job
+summary.
+
+| Input | Default | What it does |
+|---|---|---|
+| `logs` | (required) | CloudTrail files or folders in the workspace: S3 export, console event history, `lookup-events` output, JSON Lines. One per line. |
+| `access-key` | | Access key ID(s) to start from. Comma or newline separated. |
+| `principal` | | IAM user name(s), ARN(s) or `root` to start from. |
+| `ip` | | Source IP address(es) to start from. |
+| `keyleak-file` | | [keyleak](https://github.com/RedaKarrach/keyleak) JSON to take the starting points from. |
+| `depth` | `4` | How many pivots deep to follow. |
+| `rules` | | Extra native rule files or folders, one per line. |
+| `sigma` | | Sigma rule files or folders (`aws/cloudtrail`), one per line. |
+| `gap` | `60m` | Smallest silence reported as a logging gap, or `off`. |
+| `case` | `trailhound` | Case name; files go to `cases/<case>/`. |
+| `fail-on` | `none` | Fail the step if a finding is at or above this severity (`critical`, `high`, `medium`, `low`, `info`, `none`). |
+| `upload` | `true` | Upload the case folder as a workflow artifact (the DuckDB file is left out). |
+| `artifact-name` | `trailhound-report` | Name of that artifact. |
+| `python-version` | `3.12` | Python used to run TrailHound. |
+
+Outputs: `case-dir`, `report-path` (HTML), `markdown-path`, `json-path`, `stix-path`, `findings-path`,
+`findings-count`, `highest-severity`, `failing-count` (findings at or above `fail-on`) and `mode`
+(`investigate` or `hunt`).
+
+The reports name account IDs, ARNs and IP addresses. Run the workflow in a private repository: anyone who can
+read a repository can download its workflow artifacts.
+
 ---
 
 ## How it works, in one line

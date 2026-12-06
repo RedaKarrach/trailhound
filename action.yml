@@ -1,0 +1,257 @@
+name: TrailHound CloudTrail investigation
+description: >-
+  Hunt exported AWS CloudTrail logs offline with MITRE ATT&CK rules and map a leaked key's blast radius. Needs no AWS keys.
+author: Reda Karrach
+branding:
+  icon: search
+  color: orange
+
+inputs:
+  logs:
+    description: >-
+      CloudTrail log files or folders in the workspace (S3 export, console event history, `aws cloudtrail
+      lookup-events` output, JSON Lines). One path per line for several.
+    required: true
+  access-key:
+    description: Access key ID(s) to start the investigation from (the AKIA/ASIA ID, never the secret). Comma or newline separated.
+    required: false
+    default: ""
+  principal:
+    description: IAM user name(s), ARN(s) or `root` to start from. Comma or newline separated.
+    required: false
+    default: ""
+  ip:
+    description: Source IP address(es) to start from. Comma or newline separated.
+    required: false
+    default: ""
+  keyleak-file:
+    description: keyleak investigate/sweep JSON file to take the starting points from.
+    required: false
+    default: ""
+  depth:
+    description: How many pivots deep to follow from the starting points.
+    required: false
+    default: "4"
+  rules:
+    description: Extra native TrailHound rule files or folders. One per line.
+    required: false
+    default: ""
+  sigma:
+    description: Sigma rule files or folders (logsource aws/cloudtrail) to import. One per line.
+    required: false
+    default: ""
+  gap:
+    description: Smallest silence in the logs reported as a logging gap, e.g. 60m, or `off`.
+    required: false
+    default: 60m
+  case:
+    description: Case name. Everything is written to cases/<case>/ in the workspace.
+    required: false
+    default: trailhound
+  fail-on:
+    description: Fail the step if a finding is at or above this severity (critical, high, medium, low, info, none).
+    required: false
+    default: none
+  upload:
+    description: Upload the case folder (reports and findings, without the DuckDB file) as a workflow artifact.
+    required: false
+    default: "true"
+  artifact-name:
+    description: Name of the uploaded artifact.
+    required: false
+    default: trailhound-report
+  python-version:
+    description: Python used to run TrailHound (3.12 or later).
+    required: false
+    default: "3.12"
+
+outputs:
+  case-dir:
+    description: Folder with the reports, relative to the workspace (cases/<case>).
+    value: ${{ steps.run.outputs.case-dir }}
+  report-path:
+    description: The HTML report.
+    value: ${{ steps.run.outputs.report-path }}
+  markdown-path:
+    description: The Markdown report.
+    value: ${{ steps.run.outputs.markdown-path }}
+  json-path:
+    description: The JSON report (schema documented in docs/JSON_OUTPUT.md).
+    value: ${{ steps.run.outputs.json-path }}
+  stix-path:
+    description: The STIX 2.1 bundle.
+    value: ${{ steps.run.outputs.stix-path }}
+  findings-path:
+    description: Every finding of the hunt, as JSON.
+    value: ${{ steps.run.outputs.findings-path }}
+  findings-count:
+    description: Number of findings over the whole dataset.
+    value: ${{ steps.verdict.outputs.findings-count }}
+  highest-severity:
+    description: Highest severity among the findings, or `none`.
+    value: ${{ steps.verdict.outputs.highest-severity }}
+  failing-count:
+    description: Number of findings at or above fail-on (0 when fail-on is none).
+    value: ${{ steps.verdict.outputs.failing-count }}
+  mode:
+    description: "`investigate` when a starting point was given, `hunt` otherwise."
+    value: ${{ steps.run.outputs.mode }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install TrailHound from this action's ref
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: python -m pip install --disable-pip-version-check --quiet "$ACTION_PATH"
+
+    - name: Ingest, hunt and investigate
+      id: run
+      shell: bash
+      env:
+        COLUMNS: "160"
+        LOGS: ${{ inputs.logs }}
+        ACCESS_KEYS: ${{ inputs.access-key }}
+        PRINCIPALS: ${{ inputs.principal }}
+        IPS: ${{ inputs.ip }}
+        KEYLEAK_FILE: ${{ inputs.keyleak-file }}
+        DEPTH: ${{ inputs.depth }}
+        RULES: ${{ inputs.rules }}
+        SIGMA: ${{ inputs.sigma }}
+        GAP: ${{ inputs.gap }}
+        CASE: ${{ inputs.case }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -eo pipefail
+        unset TRAILHOUND_CASES
+
+        case "$FAIL_ON" in
+          critical|high|medium|low|info|none) ;;
+          *) echo "::error::fail-on must be one of critical, high, medium, low, info, none (got '$FAIL_ON')"; exit 2 ;;
+        esac
+
+        # Split an input into one value per line: by newline, and by comma when $2 is "comma".
+        values() {
+          local text="$1"
+          if [ "${2:-}" = comma ]; then text="${text//,/$'\n'}"; fi
+          while IFS= read -r v; do
+            v="${v#"${v%%[![:space:]]*}"}"
+            v="${v%"${v##*[![:space:]]}"}"
+            if [ -n "$v" ]; then printf '%s\n' "$v"; fi
+          done <<< "$text"
+        }
+
+        paths=()
+        while IFS= read -r p; do paths+=("$p"); done < <(values "$LOGS")
+        if [ "${#paths[@]}" -eq 0 ]; then echo "::error::the logs input is empty"; exit 2; fi
+
+        seeds=()
+        while IFS= read -r v; do seeds+=(--access-key "$v"); done < <(values "$ACCESS_KEYS" comma)
+        while IFS= read -r v; do seeds+=(--principal "$v"); done < <(values "$PRINCIPALS" comma)
+        while IFS= read -r v; do seeds+=(--ip "$v"); done < <(values "$IPS" comma)
+        if [ -n "$KEYLEAK_FILE" ]; then seeds+=(--from-keyleak "$KEYLEAK_FILE"); fi
+
+        hunt_args=(--gap "$GAP")
+        while IFS= read -r v; do hunt_args+=(--rules "$v"); done < <(values "$RULES")
+        while IFS= read -r v; do hunt_args+=(--sigma "$v"); done < <(values "$SIGMA")
+
+        dir="cases/$CASE"
+        echo "::group::trailhound ingest"
+        trailhound ingest --case "$CASE" "${paths[@]}"
+        echo "::endgroup::"
+
+        echo "::group::trailhound hunt"
+        trailhound hunt --case "$CASE" "${hunt_args[@]}" --min-severity medium --json "$dir/findings.json"
+        echo "::endgroup::"
+
+        if [ "${#seeds[@]}" -gt 0 ]; then
+          mode=investigate
+          trailhound investigate --case "$CASE" "${seeds[@]}" --depth "$DEPTH"
+          trailhound report --case "$CASE" "${seeds[@]}" --depth "$DEPTH" --stix "$dir/stix-bundle.json"
+        else
+          mode=hunt
+          trailhound report --case "$CASE" \
+            --html "$dir/report.html" --md "$dir/report.md" --json "$dir/report.json" --stix "$dir/stix-bundle.json"
+        fi
+
+        {
+          echo "mode=$mode"
+          echo "case-dir=$dir"
+          echo "report-path=$dir/report.html"
+          echo "markdown-path=$dir/report.md"
+          echo "json-path=$dir/report.json"
+          echo "stix-path=$dir/stix-bundle.json"
+          echo "findings-path=$dir/findings.json"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Count findings and write the job summary
+      id: verdict
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        MODE: ${{ steps.run.outputs.mode }}
+        FINDINGS: ${{ steps.run.outputs.findings-path }}
+        MARKDOWN: ${{ steps.run.outputs.markdown-path }}
+        REPORT: ${{ steps.run.outputs.report-path }}
+        UPLOAD: ${{ inputs.upload }}
+        ARTIFACT: ${{ inputs.artifact-name }}
+      run: |
+        python - <<'EOF'
+        import json
+        import os
+        from pathlib import Path
+
+        order = ["info", "low", "medium", "high", "critical"]
+        findings = json.loads(Path(os.environ["FINDINGS"]).read_text(encoding="utf-8"))
+        fail_on = os.environ["FAIL_ON"]
+        severities = [f["severity"] for f in findings]
+        highest = max(severities, key=order.index) if severities else "none"
+        failing = 0 if fail_on == "none" else sum(order.index(s) >= order.index(fail_on) for s in severities)
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+            out.write(f"findings-count={len(findings)}\nhighest-severity={highest}\nfailing-count={failing}\n")
+
+        # Job summary: the report's Markdown up to the long findings table.
+        md = Path(os.environ["MARKDOWN"]).read_text(encoding="utf-8")
+        head = md.split("\n## Findings", 1)[0].rstrip()
+        where = (
+            f"the `{os.environ['ARTIFACT']}` artifact" if os.environ["UPLOAD"] == "true" else os.environ["REPORT"]
+        )
+        lines = [
+            head,
+            "",
+            f"**{len(findings)} findings** (highest: {highest}, mode: {os.environ['MODE']}). "
+            f"The full HTML, Markdown, JSON and STIX reports are in {where}.",
+        ]
+        if fail_on != "none":
+            lines.append(f"{failing} finding(s) at or above `{fail_on}`.")
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write("\n".join(lines) + "\n")
+        EOF
+
+    - name: Upload the case folder
+      if: ${{ always() && inputs.upload == 'true' && steps.run.outputs.case-dir != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ steps.run.outputs.case-dir }}
+          !${{ steps.run.outputs.case-dir }}/*.duckdb
+          !${{ steps.run.outputs.case-dir }}/*.duckdb.wal
+        if-no-files-found: warn
+
+    - name: Fail on findings
+      if: ${{ steps.verdict.outputs.failing-count != '' && steps.verdict.outputs.failing-count != '0' }}
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        FAILING: ${{ steps.verdict.outputs.failing-count }}
+        REPORT: ${{ steps.run.outputs.report-path }}
+      run: |
+        echo "::error::TrailHound found $FAILING finding(s) at or above '$FAIL_ON'. See the job summary or $REPORT."
+        exit 1

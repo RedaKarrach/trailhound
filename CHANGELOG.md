@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- GitHub Action (`action.yml`, composite): ingests CloudTrail files already in the workspace, runs `hunt`, then
+  `investigate` from an access key, principal, IP or keyleak file if one is given (hunt only otherwise), and
+  writes the HTML, Markdown, JSON and STIX reports plus `findings.json` to `cases/<case>/`. Writes the start of
+  the Markdown report to the job summary, uploads the case folder (without the DuckDB file) as an artifact,
+  can fail the step on findings at or above a severity, and exposes the report paths and finding counts as
+  outputs. Offline only: it takes no AWS credentials and never uses `--live`.
+- CI job that runs the action on simulated logs in both modes and checks the reports and outputs.
+
 ## [0.1.0] - 2026-10-30
 
 ### Added
@@ -31,4 +43,5 @@ All notable changes to this project are documented here. The format follows
 - Scripts: benchmark, evaluation against ground truth, flaws.cloud fetcher, SigmaHQ coverage, screenshots,
   report GIF, Mermaid validation; `make demo` and a manual workflow that regenerate the demo GIFs.
 
+[0.2.0]: https://github.com/RedaKarrach/trailhound/releases/tag/v0.2.0
 [0.1.0]: https://github.com/RedaKarrach/trailhound/releases/tag/v0.1.0

@@ -35,7 +35,7 @@ def in_cases(cases: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_version() -> None:
     r = runner.invoke(app, ["--version"])
-    assert r.exit_code == 0 and "trailhound 0.1.0" in r.output
+    assert r.exit_code == 0 and "trailhound 0.2.0" in r.output
 
 
 def test_investigate_quickstart(in_cases: Path) -> None:
