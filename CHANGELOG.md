@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- New logo, README banner and social preview, and a new Marketplace icon (key, green). No change to what the tool does.
+- New logo, README banner and social preview, and a new Marketplace icon (compass, green). No change to what the tool does.
 
 ## [0.2.0] - 2026-12-07
 
