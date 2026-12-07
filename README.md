@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/logo-wordmark.svg" width="860" alt="TrailHound: from a leaked key to a full blast-radius report"></p>
+<p align="center"><img src="docs/assets/logo-wordmark.png" width="860" alt="TrailHound: from a leaked key to a full blast-radius report"></p>
 
 <h3 align="center"><a href="https://redakarrach.github.io/trailhound/">▶ Live demo</a> · <a href="https://redakarrach.github.io/trailhound/report.html">sample report</a> · companion to <a href="https://github.com/RedaKarrach/keyleak">keyleak</a></h3>
 
@@ -85,7 +85,7 @@ jobs:
           TRAIL_BUCKET: ${{ vars.TRAIL_BUCKET }}
         run: aws s3 sync "s3://$TRAIL_BUCKET/AWSLogs/" cloudtrail-logs/
 
-      - uses: RedaKarrach/trailhound@v0.2.0
+      - uses: RedaKarrach/trailhound@v0.2.1
         with:
           logs: cloudtrail-logs
           access-key: ${{ inputs.access-key }}

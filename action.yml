@@ -3,8 +3,8 @@ description: >-
   Hunt exported AWS CloudTrail logs offline with MITRE ATT&CK rules and map a leaked key's blast radius. Needs no AWS keys.
 author: Reda Karrach
 branding:
-  icon: search
-  color: orange
+  icon: key
+  color: green
 
 inputs:
   logs:

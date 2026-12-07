@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "trailhound"
-version = "0.2.0"
+version = "0.2.1"
 description = "Command-line AWS CloudTrail forensic investigator. From a leaked key to a full blast-radius report."
 readme = "README.md"
 license = { text = "MIT" }

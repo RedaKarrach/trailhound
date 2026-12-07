@@ -1,9 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="256" height="256" role="img" aria-label="TrailHound logo: a lens following a trail">
-<rect x="0.5" y="0.5" width="127" height="127" rx="28" fill="#120c10" stroke="#2b1d24"/>
-<circle cx="74" cy="54" r="26" fill="none" stroke="#f1e7d6" stroke-width="7"/>
-<path d="M93,73 L108,88" fill="none" stroke="#f1e7d6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="24" cy="104" r="4.5" fill="#d8bb8b"/>
-<circle cx="38" cy="90" r="4.5" fill="#d8bb8b"/>
-<circle cx="52" cy="76" r="5" fill="#d8bb8b"/>
-<circle cx="74" cy="54" r="6" fill="#d8bb8b"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="TrailHound logo: a hound with its nose on a glowing trail that leads back to a leaked key">
+  <defs>
+    <radialGradient id="bg" cx="55%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#1f2a24"/>
+      <stop offset="1" stop-color="#070b09"/>
+    </radialGradient>
+    <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e39a58"/>
+      <stop offset=".6" stop-color="#b8662e"/>
+      <stop offset="1" stop-color="#7d401a"/>
+    </linearGradient>
+    <linearGradient id="ear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6e3b1a"/>
+      <stop offset="1" stop-color="#3a1d0b"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe08a"/>
+      <stop offset="1" stop-color="#d99a1e"/>
+    </linearGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="tile"><rect x="6" y="6" width="500" height="500" rx="112"/></clipPath>
+  </defs>
+
+  <rect x="6" y="6" width="500" height="500" rx="112" fill="url(#bg)" stroke="#24342c" stroke-width="2"/>
+
+  <g clip-path="url(#tile)">
+    <!-- faint topographic contours: the ground being searched -->
+    <g fill="none" stroke="#2ee6c1" stroke-opacity=".07" stroke-width="3">
+      <path d="M-20,380 C80,340 160,420 260,392 S420,330 540,370"/>
+      <path d="M-20,430 C90,392 170,470 270,444 S430,384 540,420"/>
+      <path d="M-20,330 C70,292 150,368 250,340 S410,280 540,318"/>
+    </g>
+
+    <g transform="translate(44,-6)">
+      <!-- head and neck -->
+      <path d="M330,150 C290,140 250,160 225,200 L150,292 C140,304 140,322 152,330 L170,338
+               C180,360 210,372 232,362 C250,370 270,372 290,360 C310,390 330,420 340,520 H520 V300
+               C440,230 380,160 330,150 Z" fill="url(#coat)"/>
+      <!-- muzzle highlight and brow wrinkles -->
+      <path d="M232,196 L164,286" stroke="#f6c08a" stroke-width="10" stroke-linecap="round" opacity=".55"/>
+      <path d="M262,186 C276,178 292,178 306,184" fill="none" stroke="#7d401a" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+      <path d="M254,200 C268,192 284,192 298,198" fill="none" stroke="#7d401a" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+      <!-- flews (hanging lips) -->
+      <path d="M170,338 C180,360 210,372 232,362 C216,352 196,346 170,338 Z" fill="#7d401a" opacity=".7"/>
+      <!-- eye under a heavy lid -->
+      <ellipse cx="252" cy="236" rx="13" ry="8" transform="rotate(-28 252 236)" fill="#1a0d05"/>
+      <circle cx="248" cy="234" r="2.6" fill="#ffe9c8"/>
+      <path d="M236,236 C244,222 262,218 272,226" fill="none" stroke="#5a2c10" stroke-width="6" stroke-linecap="round"/>
+      <!-- nose, down on the scent -->
+      <path d="M144,296 C138,312 142,328 156,332 C170,334 178,322 174,310 C170,298 156,290 144,296 Z" fill="#1c0f07"/>
+      <ellipse cx="152" cy="304" rx="5" ry="3" fill="#ffffff" opacity=".35"/>
+      <!-- collar -->
+      <path d="M314,372 C352,360 420,352 520,364" fill="none" stroke="#2ee6c1" stroke-width="14" stroke-linecap="round"/>
+      <circle cx="356" cy="388" r="10" fill="url(#brass)"/>
+      <!-- long ear -->
+      <path d="M318,188 C362,180 394,222 396,282 C398,344 382,394 352,404 C328,410 316,384 316,352 C316,300 300,250 318,188 Z" fill="url(#ear)"/>
+      <path d="M332,214 C356,236 366,282 362,340" fill="none" stroke="#a35a2a" stroke-width="6" stroke-linecap="round" opacity=".5"/>
+    </g>
+
+    <!-- the scent trail from the nose back to the leaked key -->
+    <g filter="url(#glow)">
+      <circle cx="196" cy="352" r="6" fill="#2ee6c1"/>
+      <circle cx="204" cy="384" r="7" fill="#2ee6c1"/>
+      <circle cx="194" cy="416" r="8" fill="#2ee6c1"/>
+      <circle cx="176" cy="440" r="9" fill="#2ee6c1"/>
+    </g>
+    <g filter="url(#glow)">
+      <circle cx="98" cy="440" r="20" fill="none" stroke="url(#brass)" stroke-width="9"/>
+      <path d="M118,440 H160 M146,440 V454 M134,440 V450" stroke="url(#brass)" stroke-width="9" stroke-linecap="round"/>
+    </g>
+  </g>
 </svg>

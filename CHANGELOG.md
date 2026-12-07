@@ -3,6 +3,12 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-07
+
+### Changed
+
+- New logo, README banner and social preview, and a new Marketplace icon (key, green). No change to what the tool does.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
@@ -43,5 +49,6 @@ All notable changes to this project are documented here. The format follows
 - Scripts: benchmark, evaluation against ground truth, flaws.cloud fetcher, SigmaHQ coverage, screenshots,
   report GIF, Mermaid validation; `make demo` and a manual workflow that regenerate the demo GIFs.
 
+[0.2.1]: https://github.com/RedaKarrach/trailhound/releases/tag/v0.2.1
 [0.2.0]: https://github.com/RedaKarrach/trailhound/releases/tag/v0.2.0
 [0.1.0]: https://github.com/RedaKarrach/trailhound/releases/tag/v0.1.0
