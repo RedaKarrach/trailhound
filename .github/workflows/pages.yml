@@ -26,6 +26,10 @@ jobs:
       - run: uv sync --locked
       - name: Generate the demo report (simulate, ingest, detect, investigate, report)
         run: uv run trailhound demo site --seed 42
+      - name: Put the interactive page in front (docs/live), keep the generated landing as walkthrough.html
+        run: |
+          mv site/index.html site/walkthrough.html
+          cp -r docs/live/. site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
